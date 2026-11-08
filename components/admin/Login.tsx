@@ -440,7 +440,7 @@ export default function Login({ onLoginSuccess }: Props) {
           else {
 
             window.location.href =
-              "/dashboard";
+              matchedUser.role === "viewer" ? "/viewer" : "/dashboard";
 
           }
 

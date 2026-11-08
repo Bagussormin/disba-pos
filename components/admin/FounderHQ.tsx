@@ -31,14 +31,34 @@ interface Tenant {
   plan_name: string;
   subscription_end: string;
   is_active: boolean;
+  tenant_type?: string | null;
   features: {
     pos: boolean;
     has_hpp: boolean;
     has_inventory: boolean;
     has_qr: boolean;
+    has_tables?: boolean;
+    has_kds?: boolean;
+    provisioned?: boolean;
+    preset?: string;
   };
   created_at: string;
 }
+
+interface BusinessTypePreset {
+  type_code: string;
+  label: string;
+  description?: string | null;
+}
+
+// Cadangan jika tabel business_type_presets belum bisa dibaca.
+const FALLBACK_BUSINESS_TYPES: BusinessTypePreset[] = [
+  { type_code: "RETAIL", label: "Retail / Toko" },
+  { type_code: "RESTAURANT", label: "Restoran" },
+  { type_code: "CAFE", label: "Cafe" },
+  { type_code: "NIGHTCLUB", label: "Club Malam" },
+  { type_code: "KTV", label: "KTV" },
+];
 
 type StatusFilter = "ALL" | "ACTIVE" | "EXPIRED" | "INACTIVE";
 
@@ -75,11 +95,13 @@ export default function DisbaCentral() {
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [authData, setAuthData] = useState({
-    email: "bagus.arifian",
+    email: "",
     password: "",
   });
 
   const [loading, setLoading] = useState(false);
+  const [authLoading, setAuthLoading] = useState(false);
+  const [checkingSession, setCheckingSession] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] =
     useState<StatusFilter>("ALL");
@@ -93,10 +115,15 @@ export default function DisbaCentral() {
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
+  const [editingProvisioned, setEditingProvisioned] = useState(false);
+  const [businessTypes, setBusinessTypes] = useState<BusinessTypePreset[]>(
+    FALLBACK_BUSINESS_TYPES
+  );
 
   const [formData, setFormData] = useState({
     tenant_id: "",
     business_name: "",
+    tenant_type: "",
     plan_name: "ESSENTIAL",
     subscription_end: new Date(
       new Date().setMonth(new Date().getMonth() + 1)
@@ -106,44 +133,124 @@ export default function DisbaCentral() {
     is_active: true,
   });
 
-  useEffect(() => {
-    const supreme = localStorage.getItem("supreme_auth");
-    const role = localStorage.getItem("role");
-
-    if (supreme === "true" && role === "founder") {
-      setIsAuthenticated(true);
-      void fetchTenants();
-      void fetchGlobalFinancials();
-    }
-  }, []);
-
-  const handleSupremeLogin = (e: React.FormEvent) => {
-    e.preventDefault();
-
-    const email = authData.email.toLowerCase().trim();
-    const password = authData.password.trim();
-
-    // Mempertahankan mekanisme login yang saat ini digunakan.
-    // Autentikasi Founder perlu diamankan melalui server pada tahap berikutnya.
-    const isFounder =
-      email === "bagus.arifianto29@gmail.com" &&
-      password === "bagusatika29";
-
-    if (!isFounder) {
-      alert("AKSES DITOLAK: Email atau password Founder tidak sesuai.");
-      return;
-    }
-
-    localStorage.clear();
+  // Penanda sesi Founder untuk App.tsx dan AdminLayout.
+  // Penanda ini hanya untuk tampilan; keabsahan sesi diverifikasi Supabase Auth.
+  const markFounderSession = () => {
+    ["tenant_id", "tenant_name", "is_admin", "access_mode"].forEach((key) =>
+      localStorage.removeItem(key)
+    );
     localStorage.setItem("supreme_auth", "true");
     localStorage.setItem("role", "founder");
     localStorage.setItem("username", "Bagus");
+  };
 
-    setIsAuthenticated(true);
+  useEffect(() => {
+    let cancelled = false;
 
-    window.setTimeout(() => {
-      window.location.href = "/founder";
-    }, 300);
+    const restoreFounderSession = async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        if (!data.session) return;
+
+        const { data: isFounder, error } = await supabase.rpc("is_founder");
+        if (error || isFounder !== true || cancelled) return;
+
+        markFounderSession();
+        setIsAuthenticated(true);
+        void fetchTenants();
+        void fetchGlobalFinancials();
+      } catch (err) {
+        console.error("Gagal memeriksa sesi Founder:", err);
+      } finally {
+        if (!cancelled) setCheckingSession(false);
+      }
+    };
+
+    void restoreFounderSession();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+
+    const loadBusinessTypes = async () => {
+      const { data, error } = await supabase
+        .from("business_type_presets")
+        .select("type_code, label, description")
+        .eq("is_active", true)
+        .order("sort_order", { ascending: true });
+
+      if (!error && data && data.length > 0) {
+        setBusinessTypes(data as BusinessTypePreset[]);
+      }
+    };
+
+    void loadBusinessTypes();
+  }, [isAuthenticated]);
+
+  const handleSupremeLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    const email = authData.email.toLowerCase().trim();
+    const password = authData.password;
+
+    if (!email || !password) {
+      alert("Email dan password Founder wajib diisi.");
+      return;
+    }
+
+    setAuthLoading(true);
+
+    try {
+      const { error: signInError } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+
+      if (signInError) {
+        console.error("Supabase signIn error:", signInError);
+        alert(
+          "AKSES DITOLAK: " +
+            signInError.message +
+            "\n\n(Periksa email/password dan pastikan akun sudah dibuat dan dikonfirmasi di Supabase Authentication.)"
+        );
+        return;
+      }
+
+      // Peran Founder diperiksa di server (tabel platform_admins), bukan di browser.
+      const { data: isFounder, error: roleError } = await supabase.rpc(
+        "is_founder"
+      );
+
+      if (roleError || isFounder !== true) {
+        console.error("is_founder check:", { roleError, isFounder });
+        await supabase.auth.signOut({ scope: "local" });
+        alert(
+          roleError
+            ? "GAGAL MEMERIKSA PERAN FOUNDER: " + roleError.message
+            : "AKSES DITOLAK: Login berhasil, tetapi akun ini belum terdaftar sebagai Founder di tabel platform_admins."
+        );
+        return;
+      }
+
+      markFounderSession();
+      setAuthData({ email: "", password: "" });
+      setIsAuthenticated(true);
+      void fetchTenants();
+      void fetchGlobalFinancials();
+
+      if (!window.location.pathname.startsWith("/founder")) {
+        window.location.href = "/founder";
+      }
+    } catch (err) {
+      console.error("Login Founder gagal:", err);
+      alert("Terjadi kesalahan saat login. Silakan coba lagi.");
+    } finally {
+      setAuthLoading(false);
+    }
   };
 
   const fetchTenants = async () => {
@@ -222,9 +329,11 @@ export default function DisbaCentral() {
   };
 
   const resetForm = () => {
+    setEditingProvisioned(false);
     setFormData({
       tenant_id: "",
       business_name: "",
+      tenant_type: "",
       plan_name: "ESSENTIAL",
       subscription_end: new Date(
         new Date().setMonth(new Date().getMonth() + 1)
@@ -272,36 +381,61 @@ export default function DisbaCentral() {
     }
 
     try {
-      const { error: tenantError } = await supabase
-        .from("tenants")
-        .upsert({
-          tenant_id: formattedId,
-          business_name: formData.business_name.trim(),
-          plan_name: formData.plan_name,
-          subscription_end: formData.subscription_end,
-          is_active: formData.is_active,
-          features: selectedFeatures,
-        });
+      if (!isEditMode || editingProvisioned) {
+        // Outlet baru, atau outlet yang dibuat lewat sistem preset:
+        // fitur, pajak, kategori, dan meja awal disusun otomatis di database.
+        if (!formData.tenant_type) {
+          throw new Error("Pilih jenis usaha terlebih dahulu.");
+        }
 
-      if (tenantError) throw tenantError;
+        const { error: provisionError } = await supabase.rpc(
+          "disba_provision_tenant",
+          {
+            p_tenant_id: formattedId,
+            p_business_name: formData.business_name.trim(),
+            p_plan_name: formData.plan_name,
+            p_subscription_end: formData.subscription_end,
+            p_is_active: formData.is_active,
+            p_tenant_type: formData.tenant_type,
+            p_is_new: !isEditMode,
+          }
+        );
 
-      if (!isEditMode) {
-        const { error: receiptError } = await supabase
-          .from("receipt_settings")
-          .insert({
+        if (provisionError) throw provisionError;
+      } else {
+        // Outlet lama (dibuat sebelum sistem preset): alur lama dipertahankan apa adanya.
+        const { error: tenantError } = await supabase
+          .from("tenants")
+          .upsert({
             tenant_id: formattedId,
-            store_name: formData.business_name.trim(),
-            address: "ALAMAT BELUM DISET",
-            contact: "KONTAK BELUM DISET",
-            footer_text: "TERIMA KASIH",
+            business_name: formData.business_name.trim(),
+            plan_name: formData.plan_name,
+            subscription_end: formData.subscription_end,
+            is_active: formData.is_active,
+            features: selectedFeatures,
           });
 
-        if (receiptError) {
-          console.warn(
-            "Outlet tersimpan, tetapi receipt settings perlu diperiksa:",
-            receiptError.message
-          );
+        if (tenantError) throw tenantError;
+
+        if (!isEditMode) {
+          const { error: receiptError } = await supabase
+            .from("receipt_settings")
+            .insert({
+              tenant_id: formattedId,
+              store_name: formData.business_name.trim(),
+              address: "ALAMAT BELUM DISET",
+              contact: "KONTAK BELUM DISET",
+              footer_text: "TERIMA KASIH",
+            });
+
+          if (receiptError) {
+            console.warn(
+              "Outlet tersimpan, tetapi receipt settings perlu diperiksa:",
+              receiptError.message
+            );
+          }
         }
+
       }
 
       setIsModalOpen(false);
@@ -382,7 +516,13 @@ export default function DisbaCentral() {
     window.location.href = "/admin/dashboard";
   };
 
-  const handleCentralLogout = () => {
+  const handleCentralLogout = async () => {
+    try {
+      await supabase.auth.signOut({ scope: "local" });
+    } catch (err) {
+      console.error("Gagal keluar dari sesi Founder:", err);
+    }
+
     localStorage.removeItem("supreme_auth");
     localStorage.removeItem("username");
     localStorage.removeItem("role");
@@ -473,6 +613,14 @@ export default function DisbaCentral() {
     },
   ];
 
+  if (checkingSession) {
+    return (
+      <div className="min-h-screen bg-[#060b16] flex items-center justify-center text-xs text-slate-500">
+        Memeriksa sesi Founder...
+      </div>
+    );
+  }
+
   if (!isAuthenticated) {
     return (
       <div className="min-h-screen bg-[#060b16] flex items-center justify-center p-5 text-white font-sans">
@@ -496,7 +644,7 @@ export default function DisbaCentral() {
                 Email Founder
               </label>
               <input
-                type="text"
+                type="email"
                 placeholder="Email Founder"
                 required
                 autoComplete="username"
@@ -533,10 +681,15 @@ export default function DisbaCentral() {
 
             <button
               type="submit"
-              className="w-full py-4 bg-blue-600 hover:bg-blue-500 rounded-xl font-bold text-sm transition-colors flex items-center justify-center gap-2"
+              disabled={authLoading}
+              className="w-full py-4 bg-blue-600 hover:bg-blue-500 rounded-xl font-bold text-sm transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
             >
-              <ShieldCheck size={18} />
-              Masuk ke FounderHQ
+              {authLoading ? (
+                <Activity size={18} className="animate-spin" />
+              ) : (
+                <ShieldCheck size={18} />
+              )}
+              {authLoading ? "Memverifikasi..." : "Masuk ke FounderHQ"}
             </button>
           </form>
 
@@ -906,6 +1059,11 @@ export default function DisbaCentral() {
                               <span className="inline-flex px-2.5 py-1 rounded-lg bg-blue-500/10 border border-blue-500/10 text-blue-300 text-[10px] font-bold">
                                 {tenant.plan_name || "ESSENTIAL"}
                               </span>
+                              {tenant.tenant_type && (
+                                <span className="ml-1.5 inline-flex px-2 py-1 rounded-lg bg-white/[0.05] border border-white/[0.07] text-slate-400 text-[10px] font-bold">
+                                  {tenant.tenant_type}
+                                </span>
+                              )}
                               <p className="text-[10px] text-slate-600 mt-2">
                                 {tenant.features?.has_inventory
                                   ? "Inventory"
@@ -965,12 +1123,16 @@ export default function DisbaCentral() {
                                     setFormData({
                                       tenant_id: tenant.tenant_id,
                                       business_name: tenant.business_name,
+                                      tenant_type: tenant.tenant_type || "",
                                       plan_name:
                                         tenant.plan_name || "ESSENTIAL",
                                       subscription_end:
                                         tenant.subscription_end,
                                       is_active: tenant.is_active,
                                     });
+                                    setEditingProvisioned(
+                                      Boolean(tenant.features?.provisioned)
+                                    );
                                     setIsEditMode(true);
                                     setIsModalOpen(true);
                                   }}
@@ -1147,6 +1309,49 @@ export default function DisbaCentral() {
                     })
                   }
                 />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-300 mb-2">
+                  Jenis Usaha
+                </label>
+                <select
+                  required={!isEditMode}
+                  disabled={isEditMode}
+                  className="w-full bg-[#060b16] border border-white/10 rounded-xl px-4 py-3.5 text-sm outline-none focus:border-blue-500 disabled:opacity-40"
+                  value={formData.tenant_type}
+                  onChange={(e) =>
+                    setFormData({
+                      ...formData,
+                      tenant_type: e.target.value,
+                    })
+                  }
+                >
+                  <option value="">
+                    {isEditMode ? "(belum diatur)" : "Pilih jenis usaha..."}
+                  </option>
+                  {formData.tenant_type &&
+                    !businessTypes.some(
+                      (type) => type.type_code === formData.tenant_type
+                    ) && (
+                      <option value={formData.tenant_type}>
+                        {formData.tenant_type}
+                      </option>
+                    )}
+                  {businessTypes.map((type) => (
+                    <option key={type.type_code} value={type.type_code}>
+                      {type.label}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[10px] text-slate-600 mt-2">
+                  {isEditMode
+                    ? "Jenis usaha ditentukan saat outlet dibuat dan tidak diubah di sini."
+                    : businessTypes.find(
+                        (type) => type.type_code === formData.tenant_type
+                      )?.description ||
+                      "Fitur, pajak, kategori, dan meja awal disusun otomatis sesuai jenis usaha."}
+                </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

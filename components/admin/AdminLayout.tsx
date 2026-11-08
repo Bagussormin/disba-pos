@@ -1,6 +1,7 @@
 
 import React from "react";
 import { useTenant } from "../../hooks/useTenant";
+import { useTenantConfig } from "./useTenantConfig";
 import { LogOut, MonitorSmartphone } from "lucide-react";
 
 export default function AdminLayout({
@@ -20,15 +21,20 @@ export default function AdminLayout({
   const { tenantId } = useTenant();
   const displayTenantId = tenantId || storedTenantId;
 
+  // Outlet lama: semua menu tampil. Outlet berbasis preset: menu disaring fitur.
+  const { isEnabled } = useTenantConfig();
+
   // Menu utama
-  const menuItems = [
+  type NavItem = { name: string; path: string; icon: string; feature?: string };
+
+  const menuItems: NavItem[] = [
     { name: "DASHBOARD", path: "/admin/dashboard", icon: "📊" },
     { name: "MENU MASTER", path: "/admin/menu", icon: "🍔" },
-    { name: "QR TABLES", path: "/admin/qr", icon: "📱" },
-    { name: "INVENTORY", path: "/admin/inventory", icon: "📦" },
+    { name: "QR TABLES", path: "/admin/qr", icon: "📱", feature: "has_qr" },
+    { name: "INVENTORY", path: "/admin/inventory", icon: "📦", feature: "has_inventory" },
     { name: "PAKET", path: "/admin/paket", icon: "🎁" },
-    { name: "RESEP", path: "/admin/recipes", icon: "⚖️" },
-    { name: "KALKULATOR HPP", path: "/admin/hpp-calculator", icon: "🧮" },
+    { name: "RESEP", path: "/admin/recipes", icon: "⚖️", feature: "has_hpp" },
+    { name: "KALKULATOR HPP", path: "/admin/hpp-calculator", icon: "🧮", feature: "has_hpp" },
     { name: "PELANGGAN (CRM)", path: "/admin/customers", icon: "👥" },
     { name: "HISTORY", path: "/admin/history", icon: "📜" },
     { name: "SHIFT", path: "/admin/shifts", icon: "⏰" },
@@ -42,9 +48,9 @@ export default function AdminLayout({
   };
 
   // Menu pengaturan
-  const settingItems = [
+  const settingItems: NavItem[] = [
     { name: "MANAJEMEN USER", path: "/admin/settings/users", icon: "👤" },
-    { name: "LAYOUT MEJA", path: "/admin/settings/tables", icon: "🪑" },
+    { name: "LAYOUT MEJA", path: "/admin/settings/tables", icon: "🪑", feature: "has_tables" },
     { name: "PROFIL OUTLET", path: "/admin/settings/profile", icon: "🏪" },
     { name: "MERCHANT BANK", path: "/admin/settings/payments", icon: "💳" },
     { name: "PRINTER", path: "/admin/settings/printer", icon: "🖨️" },
@@ -139,7 +145,9 @@ export default function AdminLayout({
             MAIN MENU
           </p>
 
-          {menuItems.map((item) => (
+          {menuItems
+            .filter((item) => isEnabled(item.feature))
+            .map((item) => (
             <a
               key={item.path}
               href={item.path}
@@ -160,7 +168,9 @@ export default function AdminLayout({
               CONFIGURATION
             </p>
 
-            {settingItems.map((item) => (
+            {settingItems
+              .filter((item) => isEnabled(item.feature))
+              .map((item) => (
               <a
                 key={item.path}
                 href={item.path}
@@ -176,6 +186,7 @@ export default function AdminLayout({
             ))}
 
             {/* KDS */}
+            {isEnabled("has_kds") && (
             <a
               href={kdsLink.path}
               target="_blank"
@@ -188,6 +199,7 @@ export default function AdminLayout({
                 BARU
               </span>
             </a>
+            )}
           </div>
         </nav>
 
