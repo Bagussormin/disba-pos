@@ -1,4 +1,4 @@
- import React, { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 
 import { supabase } from "../../lib/supabase";
 
@@ -6,7 +6,7 @@ import {
 
   Plus, Trash2, Edit2, Image as ImageIcon, X, Loader2,
 
-  Tag, ChefHat, Save, Calculator, DollarSign, TrendingUp, RefreshCcw
+  Tag, ChefHat, Save, Calculator, DollarSign, TrendingUp, RefreshCcw, Search
 
 } from "lucide-react";
 
@@ -92,6 +92,9 @@ export default function MenuMaster() {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
 
   const [newCatName, setNewCatName] = useState("");
+
+  // --- STATE PENCARIAN MENU ---
+  const [searchQuery, setSearchQuery] = useState("");
 
 
   const [selectedMenuForRecipe, setSelectedMenuForRecipe] = useState<MenuItem | null>(null);
@@ -400,6 +403,16 @@ export default function MenuMaster() {
   };
 
 
+  // --- LOGIKA PENCARIAN MENU (nama / kategori), tidak sensitif huruf besar-kecil ---
+  const keyword = searchQuery.trim().toLowerCase();
+  const filteredMenus = keyword
+    ? menus.filter((menu) =>
+        String(menu.name || "").toLowerCase().includes(keyword) ||
+        String(menu.category || "").toLowerCase().includes(keyword)
+      )
+    : menus;
+
+
   return (
 
     <div className="p-6 space-y-6 animate-in fade-in duration-500 text-white bg-[#020617] min-h-screen italic uppercase font-sans">
@@ -429,11 +442,58 @@ export default function MenuMaster() {
       </div>
 
 
+      {/* PENCARIAN MENU */}
+
+      <div className="flex items-center gap-3">
+
+        <div className="relative flex-1">
+
+          <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500 pointer-events-none" />
+
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Cari nama menu atau kategori..."
+            className="w-full bg-white/5 border border-white/10 focus:border-blue-500/60 rounded-2xl pl-11 pr-11 py-3 text-xs font-bold outline-none transition-all placeholder:text-gray-600"
+          />
+
+          {searchQuery && (
+            <button
+              onClick={() => setSearchQuery("")}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 hover:text-white p-1"
+              title="Hapus pencarian"
+            >
+              <X size={16} />
+            </button>
+          )}
+
+        </div>
+
+        <p className="text-[10px] font-bold text-gray-500 tracking-widest whitespace-nowrap">
+          {keyword ? `${filteredMenus.length} dari ${menus.length} menu` : `${menus.length} menu`}
+        </p>
+
+      </div>
+
+
       {/* GRID MENU */}
+
+      {keyword && filteredMenus.length === 0 && (
+
+        <div className="flex flex-col items-center justify-center py-16 text-gray-600">
+
+          <Search size={36} className="mb-3" />
+
+          <p className="text-xs font-black tracking-widest">MENU "{searchQuery.trim()}" TIDAK DITEMUKAN</p>
+
+        </div>
+
+      )}
 
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-4">
 
-        {menus.map((menu) => (
+        {filteredMenus.map((menu) => (
 
           <div key={menu.id} className="bg-white/5 border border-white/10 rounded-2xl overflow-hidden flex flex-col group hover:border-blue-500/50 transition-all">
 
@@ -805,4 +865,4 @@ export default function MenuMaster() {
 
   );
 
-} 
+}

@@ -44,7 +44,7 @@ function validateUserForm(
     return "PIN harus terdiri dari 4-6 digit angka.";
   }
 
-  if (!["admin", "manager", "kasir", "waiter", "kitchen"].includes(role)) {
+  if (!["admin", "manager", "kasir", "waiter", "kitchen", "viewer"].includes(role)) {
     return "Role tidak valid.";
   }
 
@@ -547,6 +547,7 @@ export default function UserManagement() {
                       <option value="kitchen">KITCHEN</option>
                       <option value="manager">MANAGER</option>
                       <option value="admin">ADMIN</option>
+                      <option value="viewer">VIEWER (HANYA LIHAT)</option>
                     </select>
                   </div>
                 )}

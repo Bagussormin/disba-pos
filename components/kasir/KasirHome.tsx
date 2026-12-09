@@ -164,7 +164,7 @@ export default function KasirHome() {
         .single();
 
       if (data) {
-        setTenantType(data.tenant_type);
+        setTenantType(data.tenant_type || "RESTAURANT");
       }
     };
 
@@ -382,7 +382,7 @@ export default function KasirHome() {
           .single();
 
         if (tenantData) {
-          setTenantType(tenantData.tenant_type);
+          setTenantType(tenantData.tenant_type || "RESTAURANT");
         }
         setOrderItems(items);
         localStorage.setItem(`disba_cache_order_items_${orderId}`, JSON.stringify(items));

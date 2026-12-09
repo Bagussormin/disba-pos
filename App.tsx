@@ -14,6 +14,7 @@ import TableQRManager from "./components/admin/TableQRManager";
 import KasirHome from "./components/kasir/KasirHome";
 import WaiterApp from "./components/waiter/WaiterApp";
 import ProtocolLock from "./components/admin/ProtocolLock";
+import ViewerDashboard from "./components/admin/ViewerDashboard";
 import Paket from "./components/admin/Paket";
 import RecipeManagement from "./components/admin/RecipeManagement";
 import HPPCalculator from "./components/admin/HPPCalculator";
@@ -36,6 +37,7 @@ type AuthState = {
   isBinsarmaManager: boolean;
   isKasir: boolean;
   isWaiter: boolean;
+  isViewer: boolean;
   hasTenantId: boolean;
   licenseActive: boolean;
   defaultRoute: string;
@@ -51,6 +53,7 @@ export default function App() {
     isBinsarmaManager: false,
     isKasir: false,
     isWaiter: false,
+    isViewer: false,
     hasTenantId: false,
     licenseActive: true,
     defaultRoute: "/outlet-login",
@@ -83,6 +86,7 @@ export default function App() {
     const isManager = role === "manager";
     const isKasir = role === "kasir";
     const isWaiter = role === "waiter";
+    const isViewer = role === "viewer"; // pemilik: hanya melihat penjualan
 
     // Manager tidak boleh dianggap Founder hanya karena supreme_auth=true.
     // Flag supreme tetap didukung untuk akun Founder non-Manager.
@@ -111,6 +115,8 @@ export default function App() {
       defaultRoute = "/dashboard";
     } else if (isWaiter && hasTenantId) {
       defaultRoute = "/dashboard";
+    } else if (isViewer && hasTenantId) {
+      defaultRoute = "/viewer";
     }
 
     setAuth({
@@ -120,6 +126,7 @@ export default function App() {
       isBinsarmaManager,
       isKasir,
       isWaiter,
+      isViewer,
       hasTenantId,
       licenseActive: true,
       defaultRoute,
@@ -157,17 +164,12 @@ export default function App() {
 
       <Route path="/landing" element={<LandingPage />} />
 
-      {/* Founder HQ */}
-      <Route
-        path="/founder"
-        element={
-          auth.isFounder ? (
-            <FounderHQ />
-          ) : (
-            <Navigate to={auth.defaultRoute} replace />
-          )
-        }
-      />
+      {/* Founder HQ
+          Selalu dirender: FounderHQ punya form login Founder sendiri dan
+          hanya memuat data setelah sesi Founder valid. Jika rute ini
+          dipagari auth.isFounder, form login tidak pernah bisa tampil
+          (karena localStorage baru terisi SETELAH login berhasil). */}
+      <Route path="/founder" element={<FounderHQ />} />
 
       {/* Backoffice outlet */}
       <Route
@@ -271,6 +273,18 @@ export default function App() {
             <KasirHome />
           ) : auth.isWaiter && auth.hasTenantId ? (
             <WaiterApp />
+          ) : (
+            <Navigate to={auth.defaultRoute} replace />
+          )
+        }
+      />
+
+      {/* Pemantauan penjualan (role viewer: hanya melihat) */}
+      <Route
+        path="/viewer"
+        element={
+          auth.isViewer && auth.hasTenantId ? (
+            <ViewerDashboard />
           ) : (
             <Navigate to={auth.defaultRoute} replace />
           )
