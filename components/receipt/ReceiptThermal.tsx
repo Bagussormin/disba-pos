@@ -15,7 +15,8 @@ export const ReceiptThermal = React.forwardRef<HTMLDivElement, Props>(({ data },
   const subtotal = Number(data.subtotal ?? itemSubtotal);
   const discount = Math.min(subtotal, Math.max(0, Number(data.discount) || 0));
   const netSubtotal = subtotal - discount;
-  const pb1 = Number(data.pb1 ?? data.tax ?? Math.round(netSubtotal * 0.10));
+  const taxRate = Number(data.tax_rate ?? data.taxRate ?? 10);
+  const pb1 = Number(data.pb1 ?? data.tax ?? Math.round(netSubtotal * taxRate / 100));
   const grandTotal = Number(data.total ?? (netSubtotal + pb1));
 
   return (
@@ -61,10 +62,12 @@ export const ReceiptThermal = React.forwardRef<HTMLDivElement, Props>(({ data },
             <span>-{discount.toLocaleString()}</span>
           </div>
         )}
-        <div className="flex justify-between">
-          <span>PB1 (10%)</span>
-          <span>{pb1.toLocaleString()}</span>
-        </div>
+        {pb1 > 0 && (
+          <div className="flex justify-between">
+            <span>{taxRate > 0 ? `PB1 (${taxRate}%)` : "PB1"}</span>
+            <span>{pb1.toLocaleString()}</span>
+          </div>
+        )}
         <div className="flex justify-between text-[12px] border-t border-black pt-1">
           <span>TOTAL</span>
           <span>{grandTotal.toLocaleString()}</span>

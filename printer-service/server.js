@@ -1,4 +1,3 @@
-
 const net = require('node:net');
 const express = require('express');
 const cors = require('cors');
@@ -264,7 +263,11 @@ app.post('/print-receipt', async (req, res) => {
         }
 
         if (Number(d.tax) > 0) {
-            h += `PAJAK 10% : ${formatIDR(d.tax)}\n`;
+            const taxRateNum = Number(d.taxRate);
+            const taxLabel = Number.isFinite(taxRateNum) && taxRateNum > 0
+                ? `PAJAK ${taxRateNum}%`
+                : 'PAJAK';
+            h += `${taxLabel.padEnd(9)} : ${formatIDR(d.tax)}\n`;
         }
 
         h += line;

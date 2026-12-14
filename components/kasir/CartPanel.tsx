@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { executePrint } from '../../lib/printer';
 import { supabase } from '../../lib/supabase';
 import { testBluetoothPrint } from '../../services/bluetoothPrinter';
@@ -29,6 +29,37 @@ const CartPanel: React.FC<Props> = ({ cartItems, subtotal }) => {
 
   // STATUS TES BLUETOOTH
   const [testingBluetooth, setTestingBluetooth] = useState(false);
+
+  // TARIF PAJAK PER TENANT (persen) dari receipt_settings; default 10
+  const [taxRate, setTaxRate] = useState(10);
+
+  useEffect(() => {
+    const tenantId = localStorage.getItem('tenant_id');
+    if (!tenantId) return;
+
+    const loadTaxRate = async () => {
+      try {
+        const { data, error } = await supabase
+          .from('receipt_settings')
+          .select('tax_rate,use_tax')
+          .eq('tenant_id', tenantId)
+          .maybeSingle();
+
+        if (error || !data) return;
+
+        let n = 10;
+        if (data.use_tax === false) n = 0;
+        else if (data.tax_rate !== null && data.tax_rate !== undefined) {
+          n = Math.round(Number(data.tax_rate) * 10000) / 100;
+        }
+        if (Number.isFinite(n) && n >= 0 && n <= 100) setTaxRate(n);
+      } catch (e) {
+        // offline: tetap pakai default
+      }
+    };
+
+    loadTaxRate();
+  }, []);
 
   const getAdminPin = async (): Promise<string | null> => {
     const tenantId = localStorage.getItem('tenant_id');
@@ -97,7 +128,7 @@ const CartPanel: React.FC<Props> = ({ cartItems, subtotal }) => {
 
   // CETAK STRUK MELALUI JALUR LAMA (LAN)
   const handleCetak = async () => {
-    const pb1 = Math.round(subtotal * 0.1);
+    const pb1 = Math.round(subtotal * taxRate / 100);
     const grandTotal = subtotal - discount + pb1;
 
     if (cashAmount > 0 && cashAmount < grandTotal) {
@@ -126,7 +157,7 @@ const CartPanel: React.FC<Props> = ({ cartItems, subtotal }) => {
     }
   };
 
-  const grandTotal = subtotal - discount + Math.round(subtotal * 0.1);
+  const grandTotal = subtotal - discount + Math.round(subtotal * taxRate / 100);
 
   return (
     <div className="flex flex-col h-full min-h-0 min-w-0 overflow-hidden bg-white text-black p-3 md:p-4 relative">
@@ -229,12 +260,14 @@ const CartPanel: React.FC<Props> = ({ cartItems, subtotal }) => {
           </div>
         )}
 
-        <div className="flex justify-between">
-          <span>PB1 (10%)</span>
-          <span>
-            Rp {Math.round(subtotal * 0.1).toLocaleString('id-ID')}
-          </span>
-        </div>
+        {taxRate > 0 && (
+          <div className="flex justify-between">
+            <span>PB1 ({taxRate}%)</span>
+            <span>
+              Rp {Math.round(subtotal * taxRate / 100).toLocaleString('id-ID')}
+            </span>
+          </div>
+        )}
 
         <div className="flex justify-between text-blue-600 font-bold text-lg">
           <span>Total</span>

@@ -48,7 +48,7 @@ const formatLeftRight = (left: string, right: string, width: number = 32) => {
 app.post('/print-receipt', (req, res) => {
     const { 
         target_ip, table_name, items_list, subtotal, discount_total, 
-        tax_total, total, paid, change, cashier,
+        tax_total, tax_rate, total, paid, change, cashier,
         header_title, header_address, header_contact,
         footer_thanks, footer_message, footer_wifi,
         payment_method, paper_size
@@ -85,7 +85,7 @@ app.post('/print-receipt', (req, res) => {
     t += "-".repeat(paperWidth) + "\n";
     t += formatLeftRight("SUBTOTAL", `Rp${(subtotal || 0).toLocaleString('id-ID')}`, paperWidth);
     if(discount_total > 0) t += formatLeftRight("DISCOUNT", `-Rp${discount_total.toLocaleString('id-ID')}`, paperWidth);
-    if(tax_total > 0)      t += formatLeftRight("PB1 (10%)", `Rp${tax_total.toLocaleString('id-ID')}`, paperWidth);
+    if(tax_total > 0)      t += formatLeftRight(Number(tax_rate) > 0 ? `PB1 (${Number(tax_rate)}%)` : "PB1", `Rp${tax_total.toLocaleString('id-ID')}`, paperWidth);
     
     t += "=".repeat(paperWidth) + "\n";
     

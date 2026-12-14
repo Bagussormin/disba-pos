@@ -42,7 +42,9 @@ export default function ReceiptPreview({ isOpen, data, onClose, onPrint }: any) 
               <span>-Rp {data.discount.toLocaleString()}</span>
             </div>
           )}
-          <div className="flex justify-between"><span>PB1 (10%)</span><span>Rp {data.pb1.toLocaleString()}</span></div>
+          {Number(data.pb1 || 0) > 0 && (
+            <div className="flex justify-between"><span>{data.tax_rate ? `PB1 (${data.tax_rate}%)` : "PB1"}</span><span>Rp {Number(data.pb1).toLocaleString()}</span></div>
+          )}
           <div className="flex justify-between font-bold border-t border-black pt-1">
             <span>TOTAL</span><span>RP {data.total.toLocaleString()}</span>
           </div>
