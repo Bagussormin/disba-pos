@@ -35,6 +35,15 @@ export default function KasirHome() {
   // --- DYNAMIC FISCAL SETTINGS ---
   const [fiscalSettings, setFiscalSettings] = useState({ loyalty_point_rate: 1000 });
 
+  // --- TARIF PAJAK PER TENANT (persen). Diambil dari receipt_settings (tax_rate & use_tax), diatur lewat menu Info Toko. Default 10. ---
+  // Disimpan di localStorage supaya tetap benar saat kasir offline.
+  const [taxRate, setTaxRate] = useState<number>(() => {
+    if (typeof window === "undefined") return 10;
+    const cached = localStorage.getItem(`disba_tax_rate_${localStorage.getItem("tenant_id") || ""}`);
+    const n = cached === null ? NaN : Number(cached);
+    return Number.isFinite(n) && n >= 0 ? n : 10;
+  });
+
   // --- CUSTOMER / CRM ---
   const [customerSearch, setCustomerSearch] = useState("");
   const [customerResults, setCustomerResults] = useState<any[]>([]);
@@ -169,6 +178,31 @@ export default function KasirHome() {
     };
 
     loadTenantType();
+
+    const loadTaxRate = async () => {
+      try {
+        const { data, error } = await supabase
+          .from("receipt_settings")
+          .select("tax_rate,use_tax")
+          .eq("tenant_id", tenantId)
+          .maybeSingle();
+        if (error) return; // kolom belum ada / offline: pakai nilai cache atau default 10
+        let n = 10; // default bila tenant belum punya pengaturan
+        if (data) {
+          if (data.use_tax === false) n = 0;
+          else if (data.tax_rate !== null && data.tax_rate !== undefined) {
+            n = Math.round(Number(data.tax_rate) * 10000) / 100; // tersimpan pecahan: 0.10 = 10%
+          }
+        }
+        if (Number.isFinite(n) && n >= 0 && n <= 100) {
+          setTaxRate(n);
+          localStorage.setItem(`disba_tax_rate_${tenantId}`, String(n));
+        }
+      } catch (e) {
+        // offline: tetap pakai nilai cache
+      }
+    };
+    loadTaxRate();
     const handleOnline = () => {
       setIsOnline(true);
       syncOfflineTransactions();
@@ -886,7 +920,7 @@ export default function KasirHome() {
   const getSubtotal = () => orderItems.reduce((a, b) => a + (b.qty * b.price), 0);
   const safeDiscount = Math.min(discount, getSubtotal());
   const getNetSubtotal = () => getSubtotal() - safeDiscount;
-  const getTax = () => Math.round(getNetSubtotal() * 0.10);
+  const getTax = () => Math.round(getNetSubtotal() * taxRate / 100);
   const getGrandTotal = () => getNetSubtotal() + getTax();
   const getChange = () => Math.max(0, paidAmount - getGrandTotal());
 
@@ -1038,6 +1072,7 @@ export default function KasirHome() {
         subtotal: getSubtotal(), 
         discount: safeDiscount, 
         tax: getTax(), 
+        taxRate: taxRate, 
         total: getGrandTotal(), 
         paymentMethod: paymentMethod, 
         paid: paymentMethod === "CASH" ? paidAmount : getGrandTotal(), 
@@ -1777,7 +1812,9 @@ export default function KasirHome() {
                   <span>DISKON</span>
                   <input type="number" className="w-28 shrink-0 rounded-xl border border-[#c9d8f3] bg-[#e8f0fd] px-2.5 py-1.5 text-right text-sm font-bold text-[#1f6fe0] outline-none focus:border-[#1f6fe0]" value={discount || ""} onChange={(e) => setDiscount(Number(e.target.value))} />
                 </div>
-                <div className="flex items-center justify-between gap-3 text-xs font-bold text-[#6b7588]"><span>PAJAK (10%)</span><span className="whitespace-nowrap font-mono text-sm text-[#1c2433]">Rp {getTax().toLocaleString('id-ID')}</span></div>
+                {taxRate > 0 && (
+                  <div className="flex items-center justify-between gap-3 text-xs font-bold text-[#6b7588]"><span>PAJAK ({taxRate}%)</span><span className="whitespace-nowrap font-mono text-sm text-[#1c2433]">Rp {getTax().toLocaleString('id-ID')}</span></div>
+                )}
               </div>
 
               {/* CUSTOMER SELECTOR */}
@@ -2086,7 +2123,7 @@ export default function KasirHome() {
                   <div className="flex justify-between"><span>Diskon</span><span>-{Number(previewBill.discount).toLocaleString("id-ID")}</span></div>
                 )}
                 {Number(previewBill.pb1 || 0) > 0 && (
-                  <div className="flex justify-between"><span>Pajak (PB1)</span><span>{Number(previewBill.pb1).toLocaleString("id-ID")}</span></div>
+                  <div className="flex justify-between"><span>Pajak</span><span>{Number(previewBill.pb1).toLocaleString("id-ID")}</span></div>
                 )}
                 <div className="mt-1 flex justify-between border-t border-slate-900 pt-1 text-sm font-extrabold"><span>TOTAL</span><span>{Number(previewBill.total || 0).toLocaleString("id-ID")}</span></div>
                 <div className="flex justify-between pt-1 text-[10px]"><span>Pembayaran</span><span>{previewPaymentLabel}</span></div>

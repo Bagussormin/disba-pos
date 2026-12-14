@@ -99,8 +99,8 @@ export default function OutletProfile() {
     if (error) console.error("Error fetching fiscal settings:", error.message);
     if (data) {
       setFiscal({
-        tax_rate: (data.tax_rate || 0.10) * 100,
-        service_charge: (data.service_charge || 0.05) * 100,
+        tax_rate: Math.round((data.tax_rate ?? 0.10) * 10000) / 100,
+        service_charge: Math.round((data.service_charge ?? 0.05) * 10000) / 100,
         use_tax: data.use_tax !== false,
         use_service_charge: data.use_service_charge !== false,
         loyalty_point_rate: data.loyalty_point_rate || 1000,
