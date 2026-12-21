@@ -36,6 +36,27 @@ interface ParsedItem {
   price: number;
 }
 
+interface StockRow {
+  id: string;
+  item_name: string | null;
+  current_stock: number | string | null;
+  min_stock: number | string | null;
+  unit: string | null;
+}
+
+const stockStatus = (item: StockRow) => {
+  const stock = Number(item.current_stock) || 0;
+  if (stock <= 0) return "HABIS";
+  if (stock <= (Number(item.min_stock) || 0)) return "MENIPIS";
+  return "AMAN";
+};
+
+const STATUS_STYLE = {
+  HABIS: "bg-red-500/10 text-red-400",
+  MENIPIS: "bg-yellow-500/10 text-yellow-400",
+  AMAN: "bg-emerald-500/10 text-emerald-400",
+};
+
 const PERIODS: { key: Period; label: string }[] = [
   { key: "TODAY", label: "HARI INI" },
   { key: "7D", label: "7 HARI" },
@@ -98,6 +119,68 @@ export default function ViewerDashboard() {
   const [error, setError] = useState<string | null>(null);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [truncated, setTruncated] = useState(false);
+
+  const [stock, setStock] = useState<StockRow[]>([]);
+  const [stockLoading, setStockLoading] = useState(true);
+  const [stockError, setStockError] = useState<string | null>(null);
+  const [stockSearch, setStockSearch] = useState("");
+  const [lowOnly, setLowOnly] = useState(false);
+
+  // Stok adalah kondisi saat ini, jadi tidak mengikuti filter periode.
+  const fetchStock = useCallback(async () => {
+    if (!tenantId) {
+      setStockLoading(false);
+      return;
+    }
+
+    setStockLoading(true);
+    const collected: StockRow[] = [];
+
+    try {
+      for (let from = 0; from < MAX_ROWS; from += PAGE_SIZE) {
+        const { data, error: queryError } = await supabase
+          .from("inventory")
+          .select("id, item_name, current_stock, min_stock, unit")
+          .eq("tenant_id", tenantId)
+          .order("item_name", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, from + PAGE_SIZE - 1);
+
+        if (queryError) throw queryError;
+
+        collected.push(...((data || []) as StockRow[]));
+        if (!data || data.length < PAGE_SIZE) break;
+      }
+
+      setStock(collected);
+      setStockError(null);
+    } catch (err: any) {
+      console.error("Gagal memuat stok:", err);
+      setStockError("Gagal memuat data stok: " + (err?.message || "kesalahan tidak dikenal"));
+    } finally {
+      setStockLoading(false);
+    }
+  }, [tenantId]);
+
+  useEffect(() => {
+    void fetchStock();
+    const timer = window.setInterval(() => void fetchStock(), 60000);
+    return () => window.clearInterval(timer);
+  }, [fetchStock]);
+
+  const lowCount = useMemo(
+    () => stock.filter((item) => stockStatus(item) !== "AMAN").length,
+    [stock]
+  );
+
+  const visibleStock = useMemo(() => {
+    const keyword = stockSearch.trim().toLowerCase();
+    return stock.filter(
+      (item) =>
+        (!lowOnly || stockStatus(item) !== "AMAN") &&
+        (item.item_name || "").toLowerCase().includes(keyword)
+    );
+  }, [stock, stockSearch, lowOnly]);
 
   const fetchSales = useCallback(async () => {
     if (!tenantId) {
@@ -217,11 +300,14 @@ export default function ViewerDashboard() {
           </span>
           <button
             type="button"
-            onClick={() => void fetchSales()}
+            onClick={() => {
+              void fetchSales();
+              void fetchStock();
+            }}
             className="p-2.5 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 transition-all"
             title="Muat ulang"
           >
-            <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
+            <RefreshCw size={14} className={loading || stockLoading ? "animate-spin" : ""} />
           </button>
           <button
             type="button"
@@ -363,6 +449,81 @@ export default function ViewerDashboard() {
               ))}
             </div>
           )}
+        </div>
+      </div>
+
+      {/* STOK BARANG (hanya lihat) */}
+      <div className="bg-white/[0.03] border border-white/10 rounded-3xl overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 p-6 pb-3">
+          <div>
+            <p className="text-[10px] font-black text-blue-500 uppercase tracking-[0.4em]">
+              Stok Barang
+            </p>
+            <p className="text-[10px] text-gray-500 mt-1">
+              {stock.length} barang, {lowCount} habis/menipis
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <input
+              type="search"
+              value={stockSearch}
+              onChange={(e) => setStockSearch(e.target.value)}
+              placeholder="Cari barang..."
+              aria-label="Cari barang"
+              className="px-4 py-2 rounded-xl bg-white/5 border border-white/10 text-xs outline-none focus:border-blue-500"
+            />
+            <button
+              type="button"
+              onClick={() => setLowOnly((v) => !v)}
+              aria-pressed={lowOnly}
+              className={`px-4 py-2 rounded-xl text-[10px] font-black tracking-widest transition-all ${
+                lowOnly ? "bg-blue-600 text-white" : "bg-white/5 text-gray-400 hover:bg-white/10"
+              }`}
+            >
+              HABIS / MENIPIS
+            </button>
+          </div>
+        </div>
+
+        {stockError && <p className="px-6 pb-3 text-xs text-red-400">{stockError}</p>}
+
+        <div className="max-h-[420px] overflow-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="text-[9px] uppercase text-gray-500 sticky top-0 bg-[#020617]">
+              <tr>
+                <th className="px-6 py-3">Barang</th>
+                <th className="px-6 py-3 text-right">Stok</th>
+                <th className="px-6 py-3">Satuan</th>
+                <th className="px-6 py-3">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-white/5">
+              {visibleStock.map((item) => {
+                const status = stockStatus(item);
+                return (
+                  <tr key={item.id} className="hover:bg-white/[0.02]">
+                    <td className="px-6 py-3 font-black">{item.item_name || "Tanpa nama"}</td>
+                    <td className="px-6 py-3 text-right font-mono">
+                      {(Number(item.current_stock) || 0).toLocaleString("id-ID")}
+                    </td>
+                    <td className="px-6 py-3 text-gray-400">{item.unit || "-"}</td>
+                    <td className="px-6 py-3">
+                      <span className={`px-2 py-1 rounded-lg text-[9px] font-black ${STATUS_STYLE[status]}`}>
+                        {status}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+              {visibleStock.length === 0 && (
+                <tr>
+                  <td colSpan={4} className="px-6 py-8 text-center text-gray-600 italic">
+                    {stockLoading ? "Memuat stok..." : "Tidak ada barang untuk ditampilkan."}
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
         </div>
       </div>
 
