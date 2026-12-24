@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "../../lib/supabase";
 import {
   ResponsiveContainer,
@@ -17,7 +17,7 @@ import { Eye, LogOut, RefreshCw } from "lucide-react";
  * (tanpa insert, update, atau delete) dan tidak memuat menu admin.
  */
 
-type Period = "TODAY" | "7D" | "30D" | "MONTH";
+type Period = "TODAY" | "7D" | "MONTH";
 
 interface SaleRow {
   id: number | string;
@@ -60,8 +60,7 @@ const STATUS_STYLE = {
 const PERIODS: { key: Period; label: string }[] = [
   { key: "TODAY", label: "HARI INI" },
   { key: "7D", label: "7 HARI" },
-  { key: "30D", label: "30 HARI" },
-  { key: "MONTH", label: "BULAN INI" },
+  { key: "MONTH", label: "BULANAN" },
 ];
 
 const PAGE_SIZE = 1000;
@@ -72,13 +71,18 @@ const rupiah = (value: number) =>
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
-const startOfPeriod = (period: Period): Date => {
+// Tanggal 1 pada bulan berjalan + offset (0 = bulan ini, -1 = bulan lalu)
+const monthStart = (offset: number): Date => {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth() + offset, 1);
+};
+
+const periodRange = (period: Period, offset: number): { since: Date; until?: Date } => {
+  if (period === "MONTH") return { since: monthStart(offset), until: monthStart(offset + 1) };
   const d = new Date();
   d.setHours(0, 0, 0, 0);
   if (period === "7D") d.setDate(d.getDate() - 6);
-  else if (period === "30D") d.setDate(d.getDate() - 29);
-  else if (period === "MONTH") d.setDate(1);
-  return d;
+  return { since: d };
 };
 
 const parseItems = (raw: unknown): ParsedItem[] => {
@@ -113,7 +117,9 @@ export default function ViewerDashboard() {
   const username =
     typeof window !== "undefined" ? localStorage.getItem("username") || "" : "";
 
-  const [period, setPeriod] = useState<Period>("TODAY");
+  const [period, setPeriod] = useState<Period>("MONTH");
+  const [monthOffset, setMonthOffset] = useState(0);
+  const requestId = useRef(0); // abaikan hasil lama saat bulan diganti cepat
   const [rows, setRows] = useState<SaleRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -189,22 +195,27 @@ export default function ViewerDashboard() {
       return;
     }
 
+    const currentRequest = ++requestId.current;
     setLoading(true);
     setError(null);
 
-    const since = startOfPeriod(period).toISOString();
+    const { since, until } = periodRange(period, monthOffset);
     const collected: SaleRow[] = [];
 
     try {
       for (let from = 0; from < MAX_ROWS; from += PAGE_SIZE) {
-        const { data, error: queryError } = await supabase
+        let query = supabase
           .from("transactions")
           .select(
             "id, created_at, receipt_no, cashier, table_name, payment_method, total, items"
           )
           .eq("tenant_id", tenantId)
-          .gte("created_at", since)
+          .gte("created_at", since.toISOString());
+        if (until) query = query.lt("created_at", until.toISOString());
+
+        const { data, error: queryError } = await query
           .order("created_at", { ascending: false })
+          .order("id", { ascending: false })
           .range(from, from + PAGE_SIZE - 1);
 
         if (queryError) throw queryError;
@@ -213,18 +224,22 @@ export default function ViewerDashboard() {
         if (!data || data.length < PAGE_SIZE) break;
       }
 
+      if (currentRequest !== requestId.current) return;
       setRows(collected);
       setTruncated(collected.length >= MAX_ROWS);
       setUpdatedAt(new Date());
     } catch (err: any) {
       console.error("Gagal memuat penjualan:", err);
+      if (currentRequest !== requestId.current) return;
       setError("Gagal memuat data penjualan: " + (err?.message || "kesalahan tidak dikenal"));
     } finally {
-      setLoading(false);
+      if (currentRequest === requestId.current) setLoading(false);
     }
-  }, [tenantId, period]);
+  }, [tenantId, period, monthOffset]);
 
   useEffect(() => {
+    setRows([]);
+    setTruncated(false);
     void fetchSales();
     const timer = window.setInterval(() => void fetchSales(), 60000);
     return () => window.clearInterval(timer);
@@ -273,6 +288,13 @@ export default function ViewerDashboard() {
         .slice(0, 10),
     };
   }, [rows]);
+
+  const monthLabel = monthStart(monthOffset).toLocaleDateString("id-ID", {
+    month: "long",
+    year: "numeric",
+  });
+  const periodLabel =
+    period === "MONTH" ? monthLabel : period === "7D" ? "7 Hari Terakhir" : "Hari Ini";
 
   const handleLogout = () => {
     if (!window.confirm("Keluar dari dashboard pemantauan?")) return;
@@ -335,6 +357,17 @@ export default function ViewerDashboard() {
             {p.label}
           </button>
         ))}
+
+        {period === "MONTH" && (
+          <div className="flex items-center bg-white/5 border border-white/10 rounded-xl overflow-hidden">
+            <button type="button" aria-label="Bulan sebelumnya" onClick={() => setMonthOffset((v) => v - 1)}
+              className="px-4 py-2 hover:bg-white/10 border-r border-white/10">‹</button>
+            <span className="min-w-[10rem] text-center text-[10px] font-black uppercase tracking-widest">{monthLabel}</span>
+            <button type="button" aria-label="Bulan berikutnya" onClick={() => setMonthOffset((v) => v + 1)}
+              disabled={monthOffset >= 0}
+              className="px-4 py-2 hover:bg-white/10 border-l border-white/10 disabled:opacity-20 disabled:cursor-not-allowed">›</button>
+          </div>
+        )}
       </div>
 
       {error && (
@@ -352,7 +385,7 @@ export default function ViewerDashboard() {
       {/* KARTU RINGKASAN */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {[
-          { label: "Total Penjualan", value: rupiah(stats.total), color: "text-blue-400" },
+          { label: `Penjualan ${periodLabel}`, value: rupiah(stats.total), color: "text-blue-400" },
           { label: "Jumlah Transaksi", value: stats.count.toLocaleString("id-ID"), color: "text-white" },
           { label: "Rata-rata per Transaksi", value: rupiah(stats.average), color: "text-cyan-400" },
         ].map((card) => (
@@ -373,7 +406,7 @@ export default function ViewerDashboard() {
       {/* GRAFIK HARIAN */}
       <div className="bg-white/[0.03] border border-white/10 p-6 rounded-3xl">
         <p className="text-[10px] font-black text-blue-500 uppercase tracking-[0.4em] mb-4">
-          Penjualan Harian
+          Penjualan Harian · {periodLabel}
         </p>
         <div className="h-[260px] w-full">
           <ResponsiveContainer width="100%" height="100%">
@@ -407,7 +440,7 @@ export default function ViewerDashboard() {
         {/* METODE PEMBAYARAN */}
         <div className="bg-white/[0.03] border border-white/10 p-6 rounded-3xl">
           <p className="text-[10px] font-black text-blue-500 uppercase tracking-[0.4em] mb-4">
-            Metode Pembayaran
+            Metode Pembayaran · {periodLabel}
           </p>
           {stats.payments.length === 0 ? (
             <p className="text-xs text-gray-600 italic">Belum ada transaksi.</p>
@@ -429,7 +462,7 @@ export default function ViewerDashboard() {
         {/* PRODUK TERLARIS */}
         <div className="bg-white/[0.03] border border-white/10 p-6 rounded-3xl">
           <p className="text-[10px] font-black text-blue-500 uppercase tracking-[0.4em] mb-4">
-            Produk Terlaris
+            Produk Terlaris · {periodLabel}
           </p>
           {stats.topItems.length === 0 ? (
             <p className="text-xs text-gray-600 italic">Belum ada data produk.</p>
@@ -457,10 +490,10 @@ export default function ViewerDashboard() {
         <div className="flex flex-wrap items-center justify-between gap-3 p-6 pb-3">
           <div>
             <p className="text-[10px] font-black text-blue-500 uppercase tracking-[0.4em]">
-              Stok Barang
+              Stok Saat Ini
             </p>
             <p className="text-[10px] text-gray-500 mt-1">
-              {stock.length} barang, {lowCount} habis/menipis
+              {stock.length} barang, {lowCount} habis/menipis (tidak mengikuti filter bulan)
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -530,7 +563,7 @@ export default function ViewerDashboard() {
       {/* TRANSAKSI TERBARU */}
       <div className="bg-white/[0.03] border border-white/10 rounded-3xl overflow-hidden">
         <p className="text-[10px] font-black text-blue-500 uppercase tracking-[0.4em] p-6 pb-3">
-          Transaksi Terbaru
+          Transaksi Terbaru · {periodLabel}
         </p>
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
