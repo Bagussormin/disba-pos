@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useTenant } from "../../hooks/useTenant";
 import { supabase } from "../../lib/supabase";
 import { 
@@ -17,6 +17,10 @@ interface Menu {
   tenant_id: string;
 }
 
+// Awal bulan menurut jam perangkat (WIB di komputer kasir/admin)
+const startOfMonth = (date: Date, offset = 0) =>
+  new Date(date.getFullYear(), date.getMonth() + offset, 1);
+
 export default function AdminHome() {
   const [activeSubTab, setActiveSubTab] = useState("OVERVIEW");
   // Stats can be more specific, but for simplicity, keeping it as is for now
@@ -29,38 +33,59 @@ export default function AdminHome() {
 
   const { tenantId } = useTenant();
 
+  const [month, setMonth] = useState(() => startOfMonth(new Date()));
+  const [errorMsg, setErrorMsg] = useState("");
+  const requestId = useRef(0); // abaikan hasil lama saat bulan diganti cepat
+
+  const monthLabel = month.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' });
+  const isCurrentMonth = month.getTime() >= startOfMonth(new Date()).getTime();
+
   useEffect(() => {
     if (tenantId) fetchAllDashboardData();
-  }, [tenantId]);
+  }, [tenantId, month]);
 
   const fetchAllDashboardData = async () => {
+    const currentRequest = ++requestId.current;
     setLoading(true);
+    setErrorMsg("");
+    setStats({ totalSales: 0, totalOrders: 0, avgSales: 0 });
+    setTrendData([]);
     try {
-      // 1. Data Transaksi (🔥 DIKUNCI PER OUTLET)
-      const { data: transactions, error: trxError } = await supabase
-        .from("transactions")
-        .select("*")
-        .eq("tenant_id", tenantId) // <--- KUNCI KEAMANAN
-        .order('created_at', { ascending: false });
-      
-      if (transactions && transactions.length > 0) {
-        const total = transactions.reduce((acc, curr) => acc + (Number(curr.total) || 0), 0);
-        const validTransactions = transactions.filter(t => t.total !== null); // Filter out null totals
-        setStats({
-          totalSales: total,
-          totalOrders: validTransactions.length,
-          avgSales: validTransactions.length > 0 ? total / validTransactions.length : 0
-        });
+      // 1. Data Transaksi bulan terpilih (🔥 DIKUNCI PER OUTLET)
+      const PAGE_SIZE = 1000; // batas baris per query Supabase
+      const transactions: Transaction[] = [];
+      for (let from = 0; ; from += PAGE_SIZE) {
+        const { data, error } = await supabase
+          .from("transactions")
+          .select("id, created_at, total, tenant_id")
+          .eq("tenant_id", tenantId) // <--- KUNCI KEAMANAN
+          .gte("created_at", month.toISOString())
+          .lt("created_at", startOfMonth(month, 1).toISOString())
+          .order("created_at", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, from + PAGE_SIZE - 1);
 
-        const dailyData = transactions.reduce((acc: Record<string, number>, curr: Transaction) => {
-          const date = new Date(curr.created_at).toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit' });
-          acc[date] = (acc[date] || 0) + (Number(curr.total) || 0);
-          return acc;
-        }, {});
-        
-        setTrendData(Object.keys(dailyData).map(date => ({ date, total: dailyData[date] })));
-        if (trxError) console.error("Error fetching transactions:", trxError.message);
+        if (error) throw error;
+        transactions.push(...((data ?? []) as Transaction[]));
+        if (!data || data.length < PAGE_SIZE) break;
       }
+      if (currentRequest !== requestId.current) return;
+
+      const validTransactions = transactions.filter(t => t.total !== null); // Filter out null totals
+      const total = validTransactions.reduce((acc, curr) => acc + (Number(curr.total) || 0), 0);
+      setStats({
+        totalSales: total,
+        totalOrders: validTransactions.length,
+        avgSales: validTransactions.length > 0 ? total / validTransactions.length : 0
+      });
+
+      const dailyData = validTransactions.reduce((acc: Record<string, number>, curr) => {
+        const date = new Date(curr.created_at).toLocaleDateString('id-ID', { day: '2-digit', month: '2-digit' });
+        acc[date] = (acc[date] || 0) + (Number(curr.total) || 0);
+        return acc;
+      }, {});
+
+      setTrendData(Object.keys(dailyData).map(date => ({ date, total: dailyData[date] })));
 
       // 2. Data Kategori (🔥 DIKUNCI PER OUTLET)
       const { data: menuData } = await supabase
@@ -82,8 +107,11 @@ export default function AdminHome() {
       }
     } catch (err) {
       console.error("Dashboard Sync Error:", err);
+      if (currentRequest === requestId.current) {
+        setErrorMsg("Data gagal dimuat. Periksa koneksi lalu muat ulang halaman.");
+      }
     } finally {
-      setLoading(false);
+      if (currentRequest === requestId.current) setLoading(false);
     }
   };
 
@@ -107,10 +135,24 @@ export default function AdminHome() {
         ))}
       </div>
 
+      {/* PILIH BULAN */}
+      <div className="flex flex-wrap items-center gap-4">
+        <div className="flex items-center bg-white/5 border border-white/10 rounded-xl overflow-hidden">
+          <button type="button" aria-label="Bulan sebelumnya" onClick={() => setMonth(startOfMonth(month, -1))}
+            className="px-4 py-3 hover:bg-white/10 border-r border-white/10">‹</button>
+          <span className="min-w-[11rem] text-center text-[10px] font-black uppercase tracking-widest">{monthLabel}</span>
+          <button type="button" aria-label="Bulan berikutnya" onClick={() => setMonth(startOfMonth(month, 1))}
+            disabled={isCurrentMonth}
+            className="px-4 py-3 hover:bg-white/10 border-l border-white/10 disabled:opacity-20 disabled:cursor-not-allowed">›</button>
+        </div>
+        {loading && <span className="text-[10px] text-gray-500">Memuat data...</span>}
+        {errorMsg && <span role="alert" className="text-[10px] text-red-400">{errorMsg}</span>}
+      </div>
+
       {/* STATS CARDS */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
         {[
-          { label: "Total Revenue", val: `IDR ${stats.totalSales.toLocaleString()}`, color: "text-blue-500", glow: "shadow-blue-500/10" },
+          { label: `Revenue ${monthLabel}`, val: `IDR ${stats.totalSales.toLocaleString()}`, color: "text-blue-500", glow: "shadow-blue-500/10" },
           { label: "Completed Orders", val: stats.totalOrders, color: "text-white", glow: "shadow-white/5" },
           { label: "Avg Per Ticket", val: `IDR ${stats.avgSales.toLocaleString()}`, color: "text-cyan-400", glow: "shadow-cyan-400/10" }
         ].map((item, i) => (
@@ -127,7 +169,7 @@ export default function AdminHome() {
         {activeSubTab === "OVERVIEW" && (
           <div className="space-y-10 animate-in fade-in duration-500">
             <div className="flex justify-between items-center">
-              <h4 className="text-[10px] font-black text-blue-500 uppercase tracking-[0.5em]">Operational_Summary</h4>
+              <h4 className="text-[10px] font-black text-blue-500 uppercase tracking-[0.5em]">Ringkasan {monthLabel}</h4>
               <span className="text-[8px] text-gray-600 uppercase font-black italic tracking-widest animate-pulse">Live_Sync_Active</span>
             </div>
             
