@@ -1218,7 +1218,7 @@ export default function KasirHome() {
       
       doc.text(`Total Omzet    : Rp ${shiftSummary.totalSales.toLocaleString('id-ID')}`, 15, y); y += 8;
       doc.text(`Penjualan Tunai: Rp ${shiftSummary.cashSales.toLocaleString('id-ID')}`, 15, y); y += 8;
-      doc.text(`Penjualan Bank : Rp ${shiftSummary.transferSales.toLocaleString('id-ID')}`, 15, y); y += 12;
+      doc.text(`Penjualan Non-Tunai : Rp ${shiftSummary.transferSales.toLocaleString('id-ID')}`, 15, y); y += 12;
       
       doc.line(15, y, pageWidth - 15, y); y += 10;
       
@@ -1856,10 +1856,9 @@ export default function KasirHome() {
                 <p className="mb-1 text-xs font-bold uppercase tracking-wider text-[#1f6fe0]">TOTAL BAYAR</p>
                 <p className="mb-3 break-words text-2xl font-black leading-tight tracking-tight text-[#1c2433] sm:text-3xl">Rp {getGrandTotal().toLocaleString('id-ID')}</p>
                 
-                {/* 3-COLUMN PAYMENT METHOD SELECTOR (CASH, BANK, QRIS) */}
-                <div className="mb-3 grid grid-cols-3 gap-2">
+                {/* PILIHAN METODE BAYAR (CASH, QRIS) */}
+                <div className="mb-3 grid grid-cols-2 gap-2">
                   <button onClick={() => { setPaymentMethod("CASH"); setSelectedBank(null); setPaidAmount(0); }} className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl border py-2 text-xs font-bold transition-all ${paymentMethod === 'CASH' ? 'bg-[#1f6fe0] border-[#1f6fe0] text-white' : 'border-[#e3e7ef] bg-white text-[#1c2433] hover:bg-[#f3f5f9]'}`}><Banknote size={14}/> TUNAI</button>
-                  <button onClick={() => { setPaymentMethod("TRANSFER"); setPaidAmount(getGrandTotal()); }} className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl border py-2 text-xs font-bold transition-all ${paymentMethod === 'TRANSFER' ? 'bg-purple-600 border-purple-600 text-white' : 'border-[#e3e7ef] bg-white text-[#1c2433] hover:bg-[#f3f5f9]'}`}><CreditCard size={14}/> BANK</button>
                   <button onClick={() => { setPaymentMethod("QRIS"); setPaidAmount(getGrandTotal()); setSelectedBank(null); }} className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl border py-2 text-xs font-bold transition-all ${paymentMethod === 'QRIS' ? 'bg-[#1d9a6c] border-[#1d9a6c] text-white' : 'border-[#e3e7ef] bg-white text-[#1c2433] hover:bg-[#f3f5f9]'}`}><QrCode size={14}/> QRIS</button>
                 </div>
 

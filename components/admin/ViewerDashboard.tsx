@@ -44,6 +44,15 @@ interface StockRow {
   unit: string | null;
 }
 
+interface MenuRow {
+  id: string;
+  name: string | null;
+  category: string | null;
+  price: number | string | null;
+  is_available: boolean | null;
+  inventory_id: string | null;
+}
+
 const stockStatus = (item: StockRow) => {
   const stock = Number(item.current_stock) || 0;
   if (stock <= 0) return "HABIS";
@@ -173,6 +182,63 @@ export default function ViewerDashboard() {
     const timer = window.setInterval(() => void fetchStock(), 60000);
     return () => window.clearInterval(timer);
   }, [fetchStock]);
+
+  // Harga jual: sumbernya sama dengan layar kasir (menus.price)
+  const [menus, setMenus] = useState<MenuRow[]>([]);
+  const [menuError, setMenuError] = useState<string | null>(null);
+
+  const fetchMenus = useCallback(async () => {
+    if (!tenantId) return;
+    const collected: MenuRow[] = [];
+
+    try {
+      for (let from = 0; from < MAX_ROWS; from += PAGE_SIZE) {
+        const { data, error: queryError } = await supabase
+          .from("menus")
+          .select("id, name, category, price, is_available, inventory_id")
+          .eq("tenant_id", tenantId)
+          .order("name", { ascending: true })
+          .order("id", { ascending: true })
+          .range(from, from + PAGE_SIZE - 1);
+
+        if (queryError) throw queryError;
+
+        collected.push(...((data || []) as MenuRow[]));
+        if (!data || data.length < PAGE_SIZE) break;
+      }
+
+      setMenus(collected.filter((menu) => menu.is_available !== false));
+      setMenuError(null);
+    } catch (err: any) {
+      console.error("Gagal memuat harga:", err);
+      setMenuError("Gagal memuat harga jual: " + (err?.message || "kesalahan tidak dikenal"));
+    }
+  }, [tenantId]);
+
+  useEffect(() => {
+    void fetchMenus();
+    // Perubahan dari admin langsung masuk; interval sebagai cadangan
+    const channel = supabase
+      .channel(`viewer-menus-${tenantId}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "menus", filter: `tenant_id=eq.${tenantId}` },
+        () => void fetchMenus()
+      )
+      .subscribe();
+    const timer = window.setInterval(() => void fetchMenus(), 60000);
+    return () => {
+      window.clearInterval(timer);
+      void supabase.removeChannel(channel);
+    };
+  }, [fetchMenus, tenantId]);
+
+  // Harga per barang stok, lewat menus.inventory_id
+  const priceByInventory = new Map(
+    menus
+      .filter((menu) => menu.inventory_id)
+      .map((menu) => [String(menu.inventory_id), Number(menu.price) || 0])
+  );
 
   const lowCount = useMemo(
     () => stock.filter((item) => stockStatus(item) !== "AMAN").length,
@@ -325,6 +391,7 @@ export default function ViewerDashboard() {
             onClick={() => {
               void fetchSales();
               void fetchStock();
+              void fetchMenus();
             }}
             className="p-2.5 rounded-xl bg-white/5 border border-white/10 hover:bg-white/10 transition-all"
             title="Muat ulang"
@@ -518,15 +585,17 @@ export default function ViewerDashboard() {
           </div>
         </div>
 
+        {menuError && <p className="px-6 pb-3 text-xs text-red-400">{menuError}</p>}
         {stockError && <p className="px-6 pb-3 text-xs text-red-400">{stockError}</p>}
 
         <div className="max-h-[420px] overflow-auto">
           <table className="w-full text-left text-xs">
             <thead className="text-[9px] uppercase text-gray-500 sticky top-0 bg-[#020617]">
               <tr>
-                <th className="px-6 py-3">Barang</th>
-                <th className="px-6 py-3 text-right">Stok</th>
+                <th className="px-6 py-3">Nama Barang</th>
                 <th className="px-6 py-3">Satuan</th>
+                <th className="px-6 py-3 text-right">Harga Satuan</th>
+                <th className="px-6 py-3 text-right">Stok</th>
                 <th className="px-6 py-3">Status</th>
               </tr>
             </thead>
@@ -536,10 +605,15 @@ export default function ViewerDashboard() {
                 return (
                   <tr key={item.id} className="hover:bg-white/[0.02]">
                     <td className="px-6 py-3 font-black">{item.item_name || "Tanpa nama"}</td>
+                    <td className="px-6 py-3 text-gray-400">{item.unit || "-"}</td>
+                    <td className="px-6 py-3 text-right font-black whitespace-nowrap">
+                      {priceByInventory.has(String(item.id))
+                        ? rupiah(priceByInventory.get(String(item.id))!)
+                        : "-"}
+                    </td>
                     <td className="px-6 py-3 text-right font-mono">
                       {(Number(item.current_stock) || 0).toLocaleString("id-ID")}
                     </td>
-                    <td className="px-6 py-3 text-gray-400">{item.unit || "-"}</td>
                     <td className="px-6 py-3">
                       <span className={`px-2 py-1 rounded-lg text-[9px] font-black ${STATUS_STYLE[status]}`}>
                         {status}
@@ -550,7 +624,7 @@ export default function ViewerDashboard() {
               })}
               {visibleStock.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="px-6 py-8 text-center text-gray-600 italic">
+                  <td colSpan={5} className="px-6 py-8 text-center text-gray-600 italic">
                     {stockLoading ? "Memuat stok..." : "Tidak ada barang untuk ditampilkan."}
                   </td>
                 </tr>

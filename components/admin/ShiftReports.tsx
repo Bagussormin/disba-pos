@@ -145,7 +145,7 @@ export default function ShiftReports() {
       head: [["Payment Summary", "Value (IDR)"]],
       body: [
         ["Total Cash", `Rp ${paymentSummary.cash.toLocaleString()}`],
-        ["Total Transfer", `Rp ${paymentSummary.transfer.toLocaleString()}`],
+        ["Total Non-Tunai (QRIS)", `Rp ${paymentSummary.transfer.toLocaleString()}`],
         ["TOTAL EXPECTED", `Rp ${paymentSummary.total.toLocaleString()}`]
       ],
       theme: 'grid',
@@ -236,7 +236,7 @@ export default function ShiftReports() {
                <h2 className="text-xl font-black italic tabular-nums">Rp{paymentSummary.cash.toLocaleString()}</h2>
             </div>
             <div className="bg-white/5 border border-white/10 rounded-2xl p-4">
-               <p className="text-[8px] text-purple-400 font-black uppercase mb-1 italic">Trf</p>
+               <p className="text-[8px] text-purple-400 font-black uppercase mb-1 italic">QRIS</p>
                <h2 className="text-xl font-black italic tabular-nums">Rp{paymentSummary.transfer.toLocaleString()}</h2>
             </div>
           </div>
