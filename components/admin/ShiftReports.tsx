@@ -24,7 +24,7 @@ interface Transaction {
 }
 
 export default function ShiftReports() {
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+  const [selectedDate, setSelectedDate] = useState(new Date().toLocaleDateString('en-CA'));
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [selectedShift, setSelectedShift] = useState<Shift | null>(null);
   const [itemSales, setItemSales] = useState<any[]>([]);
@@ -46,12 +46,16 @@ export default function ShiftReports() {
 
   const fetchShiftsByDate = async () => {
     setLoading(true);
+    // Batas hari menurut jam lokal, berdasarkan waktu shift DIBUKA
+    const dayStart = new Date(`${selectedDate}T00:00:00`);
+    const dayEnd = new Date(dayStart);
+    dayEnd.setDate(dayEnd.getDate() + 1);
     const { data, error } = await supabase
       .from("shifts")
       .select("*")
       .eq("tenant_id", tenantId) // 🔥 FILTER OUTLET
-      .gte("start_time", `${selectedDate}T00:00:00`)
-      .lte("start_time", `${selectedDate}T23:59:59`)
+      .gte("start_time", dayStart.toISOString())
+      .lt("start_time", dayEnd.toISOString())
       .order("start_time", { ascending: false });
     
     if (error) console.error("Error fetching shifts:", error.message);
@@ -131,7 +135,9 @@ export default function ShiftReports() {
     doc.setFontSize(10);
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(100, 100, 100);
-    doc.text(`Date: ${selectedDate}`, 14, 44);
+    const opened = new Date(selectedShift.start_time).toLocaleString('id-ID');
+    const closed = selectedShift.end_time ? new Date(selectedShift.end_time).toLocaleString('id-ID') : 'Masih berjalan';
+    doc.text(`Dibuka: ${opened}  |  Ditutup: ${closed}`, 14, 44);
 
     // Summary Section
     autoTable(doc, {
