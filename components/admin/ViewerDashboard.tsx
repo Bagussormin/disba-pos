@@ -503,29 +503,7 @@ export default function ViewerDashboard() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* METODE PEMBAYARAN */}
-        <div className="bg-white/[0.03] border border-white/10 p-6 rounded-3xl">
-          <p className="text-[10px] font-black text-blue-500 uppercase tracking-[0.4em] mb-4">
-            Metode Pembayaran · {periodLabel}
-          </p>
-          {stats.payments.length === 0 ? (
-            <p className="text-xs text-gray-600 italic">Belum ada transaksi.</p>
-          ) : (
-            <div className="space-y-3">
-              {stats.payments.map(([method, info]) => (
-                <div key={method} className="flex justify-between items-center border-b border-white/5 pb-3">
-                  <div>
-                    <p className="text-xs font-black">{method}</p>
-                    <p className="text-[10px] text-gray-500">{info.count} transaksi</p>
-                  </div>
-                  <p className="text-sm font-black text-emerald-400">{rupiah(info.total)}</p>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
+      <div className="grid grid-cols-1 gap-4">
         {/* PRODUK TERLARIS */}
         <div className="bg-white/[0.03] border border-white/10 p-6 rounded-3xl">
           <p className="text-[10px] font-black text-blue-500 uppercase tracking-[0.4em] mb-4">
