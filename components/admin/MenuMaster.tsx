@@ -415,7 +415,7 @@ export default function MenuMaster() {
 
   return (
 
-    <div className="p-6 space-y-6 animate-in fade-in duration-500 text-white bg-[#020617] min-h-screen italic uppercase font-sans">
+    <div className="p-3 sm:p-6 space-y-4 sm:space-y-6 animate-in fade-in duration-500 text-white bg-[#020617] min-h-screen italic uppercase font-sans">
 
      
 
@@ -536,7 +536,7 @@ export default function MenuMaster() {
 
         <div className="fixed inset-0 bg-black/95 backdrop-blur-md flex justify-center items-center z-[6000] p-4">
 
-          <div className="bg-[#0b1120] rounded-[2.5rem] p-6 md:p-8 w-full max-w-5xl border border-white/5 shadow-2xl flex flex-col max-h-[95vh] relative overflow-hidden">
+          <div className="bg-[#0b1120] rounded-[2.5rem] p-6 md:p-8 w-full max-w-5xl border border-white/5 shadow-2xl flex flex-col max-h-[95dvh] relative overflow-hidden">
 
            
 
@@ -544,7 +544,7 @@ export default function MenuMaster() {
 
            
 
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 overflow-hidden">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 min-h-0 overflow-y-auto lg:overflow-hidden">
 
              
 
@@ -778,9 +778,9 @@ export default function MenuMaster() {
 
       {isModalOpen && (
 
-        <div className="fixed inset-0 bg-black/80 flex justify-center items-center z-[5000] p-4">
+        <div className="fixed inset-0 bg-black/80 flex overflow-y-auto z-[5000] p-4">
 
-          <div className="bg-[#0f172a] p-6 rounded-3xl w-full max-w-md border border-white/10 shadow-2xl relative">
+          <div className="m-auto bg-[#0f172a] p-6 rounded-3xl w-full max-w-md border border-white/10 shadow-2xl relative">
 
             <button onClick={closeModal} className="absolute top-4 right-4 text-gray-400 hover:text-white"><X size={20}/></button>
 
@@ -842,9 +842,9 @@ export default function MenuMaster() {
 
       {isCatModalOpen && (
 
-        <div className="fixed inset-0 bg-black/80 flex justify-center items-center z-[5000] p-4">
+        <div className="fixed inset-0 bg-black/80 flex overflow-y-auto z-[5000] p-4">
 
-          <div className="bg-[#0f172a] p-6 rounded-3xl w-full max-w-sm border border-white/10 shadow-2xl relative">
+          <div className="m-auto bg-[#0f172a] p-6 rounded-3xl w-full max-w-sm border border-white/10 shadow-2xl relative">
 
             <button onClick={() => setIsCatModalOpen(false)} className="absolute top-4 right-4 text-gray-400 hover:text-white"><X size={20}/></button>
 
@@ -852,7 +852,7 @@ export default function MenuMaster() {
 
             <div className="flex gap-2 mb-6"><input type="text" value={newCatName} onChange={e => setNewCatName(e.target.value)} placeholder="New..." className="flex-1 bg-white/5 border border-white/10 rounded-xl px-3 py-2 text-xs outline-none" /><button onClick={handleAddCategory} className="bg-blue-600 px-4 rounded-xl font-black text-[10px]">ADD</button></div>
 
-            <div className="space-y-2 max-h-[40vh] overflow-y-auto no-scrollbar">{categories.map(c => (<div key={c.id} className="flex justify-between items-center bg-white/5 p-3 rounded-xl border border-white/5"><span className="text-[10px] font-bold">{c.name}</span><button onClick={() => deleteCategory(c.id)} className="text-gray-500 hover:text-red-500"><Trash2 size={12}/></button></div>))}</div>
+            <div className="space-y-2 max-h-[40dvh] overflow-y-auto no-scrollbar">{categories.map(c => (<div key={c.id} className="flex justify-between items-center bg-white/5 p-3 rounded-xl border border-white/5"><span className="text-[10px] font-bold">{c.name}</span><button onClick={() => deleteCategory(c.id)} className="text-gray-500 hover:text-red-500"><Trash2 size={12}/></button></div>))}</div>
 
           </div>
 

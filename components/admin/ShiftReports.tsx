@@ -24,7 +24,7 @@ interface Transaction {
 }
 
 export default function ShiftReports() {
-  const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
+  const [selectedDate, setSelectedDate] = useState(new Date().toLocaleDateString('en-CA'));
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [selectedShift, setSelectedShift] = useState<Shift | null>(null);
   const [itemSales, setItemSales] = useState<any[]>([]);
@@ -46,12 +46,16 @@ export default function ShiftReports() {
 
   const fetchShiftsByDate = async () => {
     setLoading(true);
+    // Batas hari menurut jam lokal, berdasarkan waktu shift DIBUKA
+    const dayStart = new Date(`${selectedDate}T00:00:00`);
+    const dayEnd = new Date(dayStart);
+    dayEnd.setDate(dayEnd.getDate() + 1);
     const { data, error } = await supabase
       .from("shifts")
       .select("*")
       .eq("tenant_id", tenantId) // 🔥 FILTER OUTLET
-      .gte("start_time", `${selectedDate}T00:00:00`)
-      .lte("start_time", `${selectedDate}T23:59:59`)
+      .gte("start_time", dayStart.toISOString())
+      .lt("start_time", dayEnd.toISOString())
       .order("start_time", { ascending: false });
     
     if (error) console.error("Error fetching shifts:", error.message);
@@ -131,7 +135,9 @@ export default function ShiftReports() {
     doc.setFontSize(10);
     doc.setFont('helvetica', 'normal');
     doc.setTextColor(100, 100, 100);
-    doc.text(`Date: ${selectedDate}`, 14, 44);
+    const opened = new Date(selectedShift.start_time).toLocaleString('id-ID');
+    const closed = selectedShift.end_time ? new Date(selectedShift.end_time).toLocaleString('id-ID') : 'Masih berjalan';
+    doc.text(`Dibuka: ${opened}  |  Ditutup: ${closed}`, 14, 44);
 
     // Summary Section
     autoTable(doc, {
@@ -139,7 +145,7 @@ export default function ShiftReports() {
       head: [["Payment Summary", "Value (IDR)"]],
       body: [
         ["Total Cash", `Rp ${paymentSummary.cash.toLocaleString()}`],
-        ["Total Transfer", `Rp ${paymentSummary.transfer.toLocaleString()}`],
+        ["Total Non-Tunai (QRIS)", `Rp ${paymentSummary.transfer.toLocaleString()}`],
         ["TOTAL EXPECTED", `Rp ${paymentSummary.total.toLocaleString()}`]
       ],
       theme: 'grid',
@@ -230,7 +236,7 @@ export default function ShiftReports() {
                <h2 className="text-xl font-black italic tabular-nums">Rp{paymentSummary.cash.toLocaleString()}</h2>
             </div>
             <div className="bg-white/5 border border-white/10 rounded-2xl p-4">
-               <p className="text-[8px] text-purple-400 font-black uppercase mb-1 italic">Trf</p>
+               <p className="text-[8px] text-purple-400 font-black uppercase mb-1 italic">QRIS</p>
                <h2 className="text-xl font-black italic tabular-nums">Rp{paymentSummary.transfer.toLocaleString()}</h2>
             </div>
           </div>

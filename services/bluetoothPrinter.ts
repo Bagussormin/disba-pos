@@ -22,6 +22,8 @@ type ReceiptData = {
   address?: string;
   contact?: string;
   footerText?: string;
+  taxRate?: number;
+  reprint?: boolean;
 };
 
 const money = (value: unknown) =>
@@ -61,9 +63,14 @@ export async function printBluetoothReceipt(data: ReceiptData) {
     throw new Error("Data struk Bluetooth tidak valid atau kosong.");
   }
 
+  // Jam saat kertas dicetak
+  const printTime = new Date().toLocaleTimeString("id-ID");
+
   const header = [data.storeName, data.address, data.contact].filter(Boolean).join("\n");
   const body = [
+    ...(data.reprint ? ["-- CETAK ULANG --"] : []),
     `No: ${data.receipt_no}`,
+    `Jam: ${printTime}`,
     `Meja: ${data.tableName}`,
     `Kasir: ${data.cashierName}`,
     "--------------------------------",
@@ -78,11 +85,11 @@ export async function printBluetoothReceipt(data: ReceiptData) {
     "--------------------------------",
     `Subtotal: ${money(data.subtotal)}`,
     `Diskon: ${money(data.discount)}`,
-    `Pajak: ${money(data.tax)}`,
+    `Pajak${data.taxRate ? ` ${data.taxRate}%` : ""}: ${money(data.tax)}`,
     `TOTAL: ${money(data.total)}`,
-    `Bayar: ${data.paymentMethod}`,
     `Diterima: ${money(data.paid)}`,
     `Kembalian: ${money(data.change)}`,
+    `Metode: ${String(data.paymentMethod || "-").toUpperCase()}`,
   ].join("\n");
 
   return sendBluetoothPrint([

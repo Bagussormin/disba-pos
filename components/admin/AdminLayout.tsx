@@ -1,8 +1,8 @@
 
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { useTenant } from "../../hooks/useTenant";
 import { useTenantConfig } from "./useTenantConfig";
-import { LogOut, MonitorSmartphone } from "lucide-react";
+import { LogOut, Menu, MonitorSmartphone, X } from "lucide-react";
 
 export default function AdminLayout({
   children,
@@ -23,6 +23,18 @@ export default function AdminLayout({
 
   // Outlet lama: semua menu tampil. Outlet berbasis preset: menu disaring fitur.
   const { isEnabled } = useTenantConfig();
+
+  // Sidebar geser (drawer) untuk HP & tablet portrait; di layar lebar (lg ke atas) tetap tampil tetap.
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setSidebarOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [sidebarOpen]);
 
   // Menu utama
   type NavItem = { name: string; path: string; icon: string; feature?: string };
@@ -117,10 +129,31 @@ export default function AdminLayout({
 
   return (
     <div className="flex min-h-screen bg-[#020617] text-white font-sans uppercase">
+      {/* BACKDROP (hanya HP/tablet saat menu terbuka) */}
+      {sidebarOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/70 backdrop-blur-sm lg:hidden"
+          onClick={() => setSidebarOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
       {/* SIDEBAR */}
-      <div className="w-64 bg-white/[0.02] border-r border-white/5 flex flex-col shadow-2xl overflow-y-auto">
+      <div
+        className={`fixed inset-y-0 left-0 z-50 w-64 max-w-[85vw] transform bg-[#0a1020] lg:bg-white/[0.02] border-r border-white/5 flex flex-col shadow-2xl overflow-y-auto transition-transform duration-300 lg:static lg:z-auto lg:max-w-none lg:translate-x-0 ${
+          sidebarOpen ? "translate-x-0" : "-translate-x-full"
+        }`}
+      >
         {/* LOGO DAN INFO TENANT */}
-        <div className="p-6 pb-2">
+        <div className="p-6 pb-2 relative">
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(false)}
+            aria-label="Tutup menu"
+            className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-lg text-gray-400 hover:bg-white/10 hover:text-white lg:hidden"
+          >
+            <X size={18} />
+          </button>
           <h1 className="text-xl font-black italic tracking-tighter">
             DISBA <span className="text-blue-500">POS</span>
           </h1>
@@ -236,12 +269,20 @@ export default function AdminLayout({
       </div>
 
       {/* KONTEN UTAMA */}
-      <div className="flex-1 flex flex-col overflow-hidden">
+      <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
         {/* TOP BAR */}
-        <header className="p-6 border-b border-white/5 flex justify-between items-center bg-white/[0.01] backdrop-blur-sm">
-          <div className="flex items-center gap-2">
-            <div className="w-1 h-4 bg-blue-500 rounded-full" />
-            <span className="text-[10px] font-black tracking-widest text-gray-400 italic uppercase">
+        <header className="p-3 sm:p-4 lg:p-6 border-b border-white/5 flex justify-between items-center gap-3 bg-white/[0.01] backdrop-blur-sm">
+          <div className="flex min-w-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              aria-label="Buka menu"
+              className="mr-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-gray-300 hover:bg-white/10 lg:hidden"
+            >
+              <Menu size={20} />
+            </button>
+            <div className="w-1 h-4 shrink-0 bg-blue-500 rounded-full" />
+            <span className="truncate text-[10px] font-black tracking-widest text-gray-400 italic uppercase">
               ADMIN TERMINAL /{" "}
               {activePath.split("/").pop()?.replace("-", " ") || "DASHBOARD"}
             </span>
@@ -249,7 +290,7 @@ export default function AdminLayout({
         </header>
 
         {/* PAGE CONTENT */}
-        <main className="flex-1 overflow-auto p-6 bg-[radial-gradient(circle_at_top_right,_var(--tw-gradient-stops))] from-blue-900/10 via-transparent to-transparent">
+        <main className="flex-1 min-w-0 overflow-auto p-3 sm:p-4 lg:p-6 bg-[radial-gradient(circle_at_top_right,_var(--tw-gradient-stops))] from-blue-900/10 via-transparent to-transparent">
           {children}
         </main>
       </div>

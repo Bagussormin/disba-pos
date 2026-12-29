@@ -952,7 +952,9 @@ export default function KasirHome() {
     setLoading(true);
     try {
       const today = new Date();
-      const dateStr = today.toISOString().slice(2, 10).replace(/-/g, ""); 
+      // Tanggal lokal (bukan UTC) agar nomor struk tidak mundur sehari sebelum jam 07.00 WIB
+      const dateStr = today.toLocaleDateString("en-CA").slice(2).replace(/-/g, "");
+      const timeStr = String(today.getHours()).padStart(2, "0") + String(today.getMinutes()).padStart(2, "0");
       const startOfDay = new Date(today.setHours(0,0,0,0)).toISOString();
       
       let count = 0;
@@ -967,7 +969,8 @@ export default function KasirHome() {
       }
         
       const urutan = (count + 1).toString().padStart(3, '0');
-      const receiptNo = `INV/NES/${dateStr}/${urutan}`;
+      const receiptCode = tenantId === "BINSARMA_WINE" ? "BS" : "NES";
+      const receiptNo = `INV/${receiptCode}/${dateStr}/${timeStr}/${urutan}`;
       
       let tenantConfig: any = null;
       try {
@@ -1215,7 +1218,7 @@ export default function KasirHome() {
       
       doc.text(`Total Omzet    : Rp ${shiftSummary.totalSales.toLocaleString('id-ID')}`, 15, y); y += 8;
       doc.text(`Penjualan Tunai: Rp ${shiftSummary.cashSales.toLocaleString('id-ID')}`, 15, y); y += 8;
-      doc.text(`Penjualan Bank : Rp ${shiftSummary.transferSales.toLocaleString('id-ID')}`, 15, y); y += 12;
+      doc.text(`Penjualan Non-Tunai : Rp ${shiftSummary.transferSales.toLocaleString('id-ID')}`, 15, y); y += 12;
       
       doc.line(15, y, pageWidth - 15, y); y += 10;
       
@@ -1329,7 +1332,8 @@ export default function KasirHome() {
       cashierName: shift?.cashier_name || localStorage.getItem("username") || "KASIR",
       items,
       closingData: {
-        date: closedAt.toLocaleDateString("id-ID", {
+        // Tanggal laporan mengikuti tanggal shift DIBUKA, walau ditutup lewat jam 00.00
+        date: new Date(shift.start_time).toLocaleDateString("id-ID", {
           day: "2-digit", month: "long", year: "numeric"
         }),
         startTime: new Date(shift.start_time).toLocaleString("id-ID"),
@@ -1466,7 +1470,7 @@ export default function KasirHome() {
       
       {/* HEADER CONTROL */}
       <header className="flex min-h-[56px] shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#e3e7ef] bg-white px-3 py-2 sm:px-4 md:flex-nowrap md:py-1.5">
-        <div className="flex min-w-0 items-center gap-2 md:gap-3">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 md:flex-nowrap md:gap-3">
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#f08a24] text-lg font-black text-white" title="DISBA POS">D</div>
           <nav className="flex shrink-0 items-center gap-1" aria-label="Navigasi kasir">
             <button
@@ -1488,15 +1492,15 @@ export default function KasirHome() {
               <span>Laporan</span>
             </button>
           </nav>
-          <div className="min-w-0 max-w-[170px] md:border-l md:border-[#e3e7ef] md:pl-3 xl:max-w-[260px]" title={outletName}>
+          <div className="order-last min-w-0 basis-full md:order-none md:basis-auto md:max-w-[170px] md:border-l md:border-[#e3e7ef] md:pl-3 xl:max-w-[260px]" title={outletName}>
             <h1 className="hidden truncate text-sm font-bold tracking-tight text-[#1c2433] xl:block">Dashboard Kasir</h1>
             <p className="truncate text-xs font-medium text-[#6b7588]">{outletName} · {tenantType}</p>
           </div>
-          <div className="flex gap-2">
+          <div className="flex shrink-0 gap-2">
             {tenantType === "RETAIL" && (
               <button
                 onClick={() => handleCreateRetailOrder()}
-                className="h-10 rounded-xl bg-[#1f6fe0] px-3 text-xs font-bold text-white transition-colors hover:bg-blue-700"
+                className="h-10 shrink-0 whitespace-nowrap rounded-xl bg-[#1f6fe0] px-3 text-xs font-bold text-white transition-colors hover:bg-blue-700"
               >
                 + TRANSAKSI BARU
               </button>
@@ -1695,7 +1699,7 @@ export default function KasirHome() {
                 {/* DAFTAR PESANAN */}
                 <section
                   id="kasir-order-items"
-                  className="order-first flex max-h-[45vh] min-h-[220px] min-w-0 flex-[2] flex-col overflow-hidden rounded-xl border border-[#e3e7ef] bg-white xl:order-none xl:max-h-none xl:min-h-0 [@media(orientation:landscape)_and_(min-width:768px)]:order-none [@media(orientation:landscape)_and_(min-width:768px)]:max-h-none [@media(orientation:landscape)_and_(min-width:768px)]:min-h-0 [@media(orientation:landscape)_and_(min-width:768px)]:min-w-[240px]"
+                  className="order-first flex max-h-[45dvh] min-h-[220px] min-w-0 flex-[2] flex-col overflow-hidden rounded-xl border border-[#e3e7ef] bg-white xl:order-none xl:max-h-none xl:min-h-0 [@media(orientation:landscape)_and_(min-width:768px)]:order-none [@media(orientation:landscape)_and_(min-width:768px)]:max-h-none [@media(orientation:landscape)_and_(min-width:768px)]:min-h-0 [@media(orientation:landscape)_and_(min-width:768px)]:min-w-[240px]"
                 >
                   <div className="flex shrink-0 items-center justify-between border-b border-[#e3e7ef] px-3 py-2.5">
                     <h3 className="text-xs font-bold uppercase tracking-widest text-[#6b7588]">Pesanan</h3>
@@ -1852,10 +1856,9 @@ export default function KasirHome() {
                 <p className="mb-1 text-xs font-bold uppercase tracking-wider text-[#1f6fe0]">TOTAL BAYAR</p>
                 <p className="mb-3 break-words text-2xl font-black leading-tight tracking-tight text-[#1c2433] sm:text-3xl">Rp {getGrandTotal().toLocaleString('id-ID')}</p>
                 
-                {/* 3-COLUMN PAYMENT METHOD SELECTOR (CASH, BANK, QRIS) */}
-                <div className="mb-3 grid grid-cols-3 gap-2">
+                {/* PILIHAN METODE BAYAR (CASH, QRIS) */}
+                <div className="mb-3 grid grid-cols-2 gap-2">
                   <button onClick={() => { setPaymentMethod("CASH"); setSelectedBank(null); setPaidAmount(0); }} className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl border py-2 text-xs font-bold transition-all ${paymentMethod === 'CASH' ? 'bg-[#1f6fe0] border-[#1f6fe0] text-white' : 'border-[#e3e7ef] bg-white text-[#1c2433] hover:bg-[#f3f5f9]'}`}><Banknote size={14}/> TUNAI</button>
-                  <button onClick={() => { setPaymentMethod("TRANSFER"); setPaidAmount(getGrandTotal()); }} className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl border py-2 text-xs font-bold transition-all ${paymentMethod === 'TRANSFER' ? 'bg-purple-600 border-purple-600 text-white' : 'border-[#e3e7ef] bg-white text-[#1c2433] hover:bg-[#f3f5f9]'}`}><CreditCard size={14}/> BANK</button>
                   <button onClick={() => { setPaymentMethod("QRIS"); setPaidAmount(getGrandTotal()); setSelectedBank(null); }} className={`flex min-h-12 flex-col items-center justify-center gap-1 rounded-xl border py-2 text-xs font-bold transition-all ${paymentMethod === 'QRIS' ? 'bg-[#1d9a6c] border-[#1d9a6c] text-white' : 'border-[#e3e7ef] bg-white text-[#1c2433] hover:bg-[#f3f5f9]'}`}><QrCode size={14}/> QRIS</button>
                 </div>
 
@@ -1931,8 +1934,8 @@ export default function KasirHome() {
 
       {/* MODAL NAMA TAMU */}
       {pendingTable && (
-        <div className="fixed inset-0 bg-black/85 flex items-center justify-center z-[8000] p-4 backdrop-blur-sm">
-          <div className="bg-slate-900 border border-slate-800 w-full max-w-sm rounded-3xl p-6 shadow-2xl">
+        <div className="fixed inset-0 bg-black/85 flex overflow-y-auto z-[8000] p-4 backdrop-blur-sm">
+          <div className="m-auto bg-slate-900 border border-slate-800 w-full max-w-sm rounded-3xl p-6 shadow-2xl">
             <h3 className="text-sm font-bold text-white uppercase tracking-wider">{pendingTable.name}</h3>
             <p className="mt-1 mb-4 text-xs text-slate-400">Masukkan nama tamu untuk memulai pesanan.</p>
             <input
@@ -1955,7 +1958,7 @@ export default function KasirHome() {
       {/* MODAL REKAP: cetak ulang bill per tanggal */}
       {showRekapModal && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center z-[8000] p-4 backdrop-blur-sm">
-          <div className="bg-slate-900 border border-slate-800 w-full max-w-3xl rounded-3xl flex flex-col max-h-[90vh] overflow-hidden shadow-2xl">
+          <div className="bg-slate-900 border border-slate-800 w-full max-w-3xl rounded-3xl flex flex-col max-h-[90dvh] overflow-hidden shadow-2xl">
             <div className="p-5 border-b border-slate-800 flex justify-between items-center bg-slate-950/20">
               <div className="flex items-center gap-2">
                 <Calendar size={18} className="text-blue-400" />
@@ -2080,7 +2083,7 @@ export default function KasirHome() {
       {/* STRUK BILL (dari Rekap): lihat dulu, lalu cetak */}
       {previewBill && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center z-[8500] p-4 backdrop-blur-md" onClick={() => setPreviewBill(null)}>
-          <div className="flex max-h-[92vh] w-full max-w-[340px] flex-col" onClick={(e) => e.stopPropagation()}>
+          <div className="flex max-h-[92dvh] w-full max-w-[340px] flex-col" onClick={(e) => e.stopPropagation()}>
             <div className="min-h-0 flex-1 overflow-y-auto rounded-t-2xl bg-white p-5 font-mono text-slate-900 shadow-2xl">
               <h3 className="text-center text-base font-extrabold uppercase">
                 {reprintConfig?.store_name || receiptStoreName || outletProfileName || ""}
@@ -2155,7 +2158,7 @@ export default function KasirHome() {
       {/* MODAL ARSIP (riwayat shift) & LAPORAN (shift hari ini) */}
       {shiftModalMode && (
         <div className="fixed inset-0 bg-black/85 flex items-center justify-center z-[8000] p-4 backdrop-blur-sm">
-          <div className="bg-slate-900 border border-slate-800 w-full max-w-2xl rounded-3xl flex flex-col max-h-[85vh] overflow-hidden shadow-2xl">
+          <div className="bg-slate-900 border border-slate-800 w-full max-w-2xl rounded-3xl flex flex-col max-h-[85dvh] overflow-hidden shadow-2xl">
             <div className="p-5 border-b border-slate-800 flex justify-between items-center bg-slate-950/20">
               <div className="min-w-0">
                 <h3 className="text-xs font-bold text-white uppercase tracking-wider">
@@ -2215,8 +2218,8 @@ export default function KasirHome() {
 
       {/* START SHIFT MODAL */}
       {showStartShiftModal && (
-        <div className="fixed inset-0 bg-[#020617]/95 flex items-center justify-center z-[7000] p-4 backdrop-blur-md">
-          <div className="text-center p-8 bg-slate-900 border border-slate-800 rounded-[2.5rem] w-full max-w-sm shadow-2xl">
+        <div className="fixed inset-0 bg-[#020617]/95 flex overflow-y-auto z-[7000] p-4 backdrop-blur-md">
+          <div className="m-auto text-center p-8 bg-slate-900 border border-slate-800 rounded-[2.5rem] w-full max-w-sm shadow-2xl">
             <Wallet className="text-blue-500 mx-auto mb-4 animate-bounce" size={48} />
             <h2 className="text-lg font-bold mb-1 uppercase tracking-wider text-white">Mulai Buka Shift</h2>
             <p className="text-[10px] text-slate-500 uppercase tracking-widest mb-6">Masukkan modal kas awal di laci:</p>
@@ -2228,8 +2231,8 @@ export default function KasirHome() {
 
       {/* CLOSE SHIFT MODAL */}
       {showCloseShiftModal && (
-        <div className="fixed inset-0 bg-black/90 flex items-center justify-center z-[7000] p-4 backdrop-blur-sm">
-          <div className="bg-slate-900 p-8 rounded-[2.5rem] border border-orange-500/20 w-full max-w-sm text-center shadow-2xl">
+        <div className="fixed inset-0 bg-black/90 flex overflow-y-auto z-[7000] p-4 backdrop-blur-sm">
+          <div className="m-auto bg-slate-900 p-8 rounded-[2.5rem] border border-orange-500/20 w-full max-w-sm text-center shadow-2xl">
             <AlertTriangle className="text-orange-500 mx-auto mb-4" size={40} />
             <h2 className="text-lg font-bold text-white uppercase tracking-wider mb-6">Penutupan Shift Kasir</h2>
             <div className="space-y-4 mb-6 text-left text-xs uppercase">
@@ -2252,8 +2255,8 @@ export default function KasirHome() {
 
       {/* BILL PREVIEW PAPER NOTA */}
       {showPreviewModal && (
-        <div className="fixed inset-0 bg-black/85 flex items-center justify-center z-[6000] p-4 backdrop-blur-md">
-          <div className="bg-white text-slate-900 p-6 rounded-2xl w-full max-w-[320px] font-mono shadow-2xl relative">
+        <div className="fixed inset-0 bg-black/85 flex overflow-y-auto z-[6000] p-4 backdrop-blur-md">
+          <div className="m-auto bg-white text-slate-900 p-6 rounded-2xl w-full max-w-[320px] font-mono shadow-2xl relative">
             <h3 className="font-extrabold text-lg text-center border-b-2 border-slate-900 border-double pb-2 mb-4">{outletProfileName || receiptStoreName || ""}</h3>
             <div className="text-[10px] space-y-1">
               <div className="flex justify-between"><span>Meja:</span> <span>{selectedTable?.name}</span></div>
@@ -2281,8 +2284,8 @@ export default function KasirHome() {
 
       {/* SPLIT BILL MODAL */}
       {showSplitModal && activeOrder && (
-        <div className="fixed inset-0 bg-black/85 backdrop-blur-md flex items-center justify-center z-[7500] p-4">
-          <div className="bg-slate-900 border border-slate-800 rounded-3xl p-6 w-full max-w-md shadow-2xl">
+        <div className="fixed inset-0 bg-black/85 backdrop-blur-md flex overflow-y-auto z-[7500] p-4">
+          <div className="m-auto bg-slate-900 border border-slate-800 rounded-3xl p-6 w-full max-w-md shadow-2xl">
             <div className="flex items-center justify-between mb-5">
               <div className="flex items-center gap-2">
                 <Scissors className="text-orange-400" size={18} />

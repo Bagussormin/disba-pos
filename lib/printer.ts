@@ -174,6 +174,8 @@ export const executePrint = async (receiptData: any) => {
         paid: receiptData.paid,
         change: receiptData.change,
         paymentMethod: receiptData.paymentMethod,
+        taxRate: receiptData.taxRate,
+        reprint: receiptData.reprint ?? false,
       },
       "Gagal mencetak struk"
     );
